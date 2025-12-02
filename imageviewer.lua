@@ -1,3 +1,4 @@
+local Media = require("media")
 local Layout = require("lib.layout")
 
 local ImageViewer = {}
@@ -14,7 +15,9 @@ function ImageViewer:new(o)
 end
 
 function ImageViewer:initialize()
-    if self.filename then self:setImage(self.filename) end
+    if self.filename then
+        self:setMedia(self.filename)
+    end
 
     self.offsetX = 0
     self.offsetY = 0
@@ -28,12 +31,16 @@ function ImageViewer:initialize()
     self.scaleLevel = 0
     self.scaleFactor = 1
 
-    self.hide = false
+    self:hideMedia()
 end
 
-function ImageViewer:setImage(filename)
-    self.image = love.graphics.newImage(filename)
-    self.image:setFilter("linear", "linear", 0)
+function ImageViewer:setMedia(filename)
+    self.media = Media:new({ filename = filename })
+    if self.media.type == "video" then
+        self.videoState = love.graphics.newVideo(self.media.data)
+    else
+        self.videoState = nil
+    end
 
     self.offsetX = 0
     self.offsetY = 0
@@ -49,12 +56,66 @@ function ImageViewer:setImage(filename)
     self.zoomMode = "normal"
 end
 
-function ImageViewer:clearImage()
-    self.image = nil
+function ImageViewer:hideMedia()
+    self.hide = true
+    if self.media and self.media.type == "video" then
+        self.videoState:pause()
+    end
+end
+
+function ImageViewer:unhideMedia()
+    self.hide = false
+    if self.media and self.media.type == "video" then
+        self.videoState:rewind()
+        self.videoState:play()
+    end
+end
+
+function ImageViewer:clearMedia()
+    self.media = nil
+end
+
+function ImageViewer:getMediaDimensions()
+    if not self.media then
+        return
+    end
+
+    if self.media.type == "image" then
+        return self.media.data:getDimensions()
+    else
+        return self.videoState:getDimensions()
+    end
+end
+
+function ImageViewer:getMediaWidth()
+    if not self.media then
+        return
+    end
+
+    if self.media.type == "image" then
+        return self.media.data:getWidth()
+    else
+        return self.videoState:getWidth()
+    end
+end
+
+function ImageViewer:getMediaHeight()
+    if not self.media then
+        return
+    end
+
+    if self.media.type == "image" then
+        return self.media.data:getHeight()
+    else
+        return self.videoState:getHeight()
+    end
 end
 
 function ImageViewer:draw()
-    if not self.image then return end
+    if not self.media then
+        return
+    end
+
     local sw, sh = love.graphics.getDimensions()
     love.graphics.push()
     love.graphics.translate(
@@ -62,30 +123,38 @@ function ImageViewer:draw()
         math.floor(sh / 2 + self.offsetY + self.curOffsetY)
     )
     love.graphics.scale(self.scaleFactor)
-    love.graphics.translate(math.floor(-self.image:getWidth() / 2), math.floor(-self.image:getHeight() / 2))
+    love.graphics.translate(math.floor(-self:getMediaWidth() / 2), math.floor(-self:getMediaHeight() / 2))
 
     -- Draw background rectangle
     -- love.graphics.setColor(1, 1, 1)
-    -- love.graphics.rectangle("fill", -10, -10, self.image:getWidth() + 20, self.image:getHeight() + 20)
+    -- love.graphics.rectangle("fill", -10, -10, self:getMediaWidth() + 20, self:getMediaHeight()() + 20)
     if self.hide then
         love.graphics.setColor(1, 0, 0)
-        love.graphics.rectangle("fill", 0, 0, self.image:getDimensions())
+        love.graphics.rectangle("fill", 0, 0, self:getMediaDimensions())
     else
         love.graphics.setColor(1, 1, 1)
-        love.graphics.draw(self.image, 0, 0)
+        if self.media.type == "video" then
+            love.graphics.draw(self.videoState, 0, 0)
+        else
+            love.graphics.draw(self.media.data, 0, 0)
+        end
     end
     love.graphics.pop()
 end
 
 function ImageViewer:mousemoved(x, y, dx, dy, istouch)
-    if not self.image then return end
+    if not self.media then
+        return
+    end
     if self.dragging and love.mouse.isDown(1) then
         self.curOffsetX, self.curOffsetY = x - self.mouseOriginX, y - self.mouseOriginY
     end
 end
 
 function ImageViewer:mousepressed(x, y, button, istouch, presses)
-    if not self.image then return end
+    if not self.media then
+        return
+    end
     if button == 1 then
         self.dragging = true
         self.mouseOriginX = x
@@ -96,7 +165,9 @@ function ImageViewer:mousepressed(x, y, button, istouch, presses)
 end
 
 function ImageViewer:mousereleased(x, y, button, istouch, presses)
-    if not self.image then return end
+    if not self.media then
+        return
+    end
     if button == 1 then
         self.dragging = false
         self.offsetX = self.offsetX + self.curOffsetX
@@ -107,7 +178,10 @@ function ImageViewer:mousereleased(x, y, button, istouch, presses)
 end
 
 function ImageViewer:wheelmoved(dx, dy)
-    if not self.image then return end
+    if not self.media then
+        return
+    end
+
     local oldLevel, oldFactor = self.scaleLevel, self.scaleFactor
     if self.zoomMode == "fit" then
         if dy < 0 then
@@ -141,7 +215,9 @@ function ImageViewer:wheelmoved(dx, dy)
         self.scaleLevel = self.scaleLevel + 1
     end
 
-    if oldLevel == oldFactor then return end
+    if oldLevel == oldFactor then
+        return
+    end
 
     self.scaleFactor = 2 ^ self.scaleLevel
 
@@ -157,6 +233,13 @@ function ImageViewer:wheelmoved(dx, dy)
     self.offsetY = self.offsetY + ddy * (delta - 1)
 end
 
+function ImageViewer:update(dt)
+    if self.videoState and not self.videoState:isPlaying() then
+        self.videoState:rewind()
+        self.videoState:play()
+    end
+end
+
 function ImageViewer:zoomToFit()
     self.offsetX = 0
     self.offsetY = 0
@@ -168,10 +251,8 @@ function ImageViewer:zoomToFit()
     self.curOffsetY = 0
 
     local sw, sh = love.graphics.getDimensions()
-    self.scaleFactor = math.min(
-        (sw - FIT_MARGIN * 2) / self.image:getWidth(),
-        (sh - FIT_MARGIN * 2) / self.image:getHeight()
-    )
+    self.scaleFactor =
+        math.min((sw - FIT_MARGIN * 2) / self:getMediaWidth(), (sh - FIT_MARGIN * 2) / self:getMediaHeight())
 
     self.zoomMode = "fit"
 end
