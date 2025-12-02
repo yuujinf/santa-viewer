@@ -1,0 +1,4 @@
+{
+    "runtime.version": "LuaJIT",
+    "diagnostics.disable": ["unused-function", "unused-local"]
+}

@@ -36,11 +36,7 @@ end
 
 function ImageViewer:setMedia(filename)
     self.media = Media:new({ filename = filename })
-    if self.media.type == "video" then
-        self.videoState = love.graphics.newVideo(self.media.data)
-    else
-        self.videoState = nil
-    end
+    self.mediaState = self.media:newMediaState()
 
     self.offsetX = 0
     self.offsetY = 0
@@ -58,16 +54,15 @@ end
 
 function ImageViewer:hideMedia()
     self.hide = true
-    if self.media and self.media.type == "video" then
-        self.videoState:pause()
+    if self.media then
+        self.mediaState:deactivate()
     end
 end
 
 function ImageViewer:unhideMedia()
     self.hide = false
-    if self.media and self.media.type == "video" then
-        self.videoState:rewind()
-        self.videoState:play()
+    if self.media then
+        self.mediaState:activate()
     end
 end
 
@@ -80,11 +75,7 @@ function ImageViewer:getMediaDimensions()
         return
     end
 
-    if self.media.type == "image" then
-        return self.media.data:getDimensions()
-    else
-        return self.videoState:getDimensions()
-    end
+    return self.mediaState:getDimensions()
 end
 
 function ImageViewer:getMediaWidth()
@@ -92,11 +83,7 @@ function ImageViewer:getMediaWidth()
         return
     end
 
-    if self.media.type == "image" then
-        return self.media.data:getWidth()
-    else
-        return self.videoState:getWidth()
-    end
+    return self.mediaState:getWidth()
 end
 
 function ImageViewer:getMediaHeight()
@@ -104,11 +91,7 @@ function ImageViewer:getMediaHeight()
         return
     end
 
-    if self.media.type == "image" then
-        return self.media.data:getHeight()
-    else
-        return self.videoState:getHeight()
-    end
+    return self.mediaState:getHeight()
 end
 
 function ImageViewer:draw()
@@ -133,11 +116,7 @@ function ImageViewer:draw()
         love.graphics.rectangle("fill", 0, 0, self:getMediaDimensions())
     else
         love.graphics.setColor(1, 1, 1)
-        if self.media.type == "video" then
-            love.graphics.draw(self.videoState, 0, 0)
-        else
-            love.graphics.draw(self.media.data, 0, 0)
-        end
+        self.mediaState:draw()
     end
     love.graphics.pop()
 end
@@ -234,10 +213,7 @@ function ImageViewer:wheelmoved(dx, dy)
 end
 
 function ImageViewer:update(dt)
-    if self.videoState and not self.videoState:isPlaying() then
-        self.videoState:rewind()
-        self.videoState:play()
-    end
+    self.mediaState:update(dt)
 end
 
 function ImageViewer:zoomToFit()
