@@ -32,7 +32,8 @@ function ThemeEditor:rebuildLayout()
     self.layout = b:with(Layout.newItem {
         sizing = Layout.rectSizing(self.screenW, self.screenH),
         padding = Layout.padding(10),
-        direction = "v",
+        direction = "h",
+        childGap = 10,
     }, function()
         b:with(Layout.newItem({
             id = "leftPanel",
