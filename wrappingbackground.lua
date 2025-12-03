@@ -73,6 +73,7 @@ function WrappingBackground:initialize()
     self.shader:send("tint", 0.5)
 end
 
+-- FIXME: Incorrect when zoomed out.
 function WrappingBackground:screenToCanvasCoords(sx, sy)
     local px, py =
         math.fmod(

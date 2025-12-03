@@ -1,6 +1,8 @@
 local Layout = require("lib.layout")
 local Scene = require("lib.scene")
 
+local THEME = "2025theme"
+
 local ThemeEditor = Scene.newScene()
 
 local Theme = require("theme")
@@ -18,8 +20,8 @@ function ThemeEditor:initialize(params)
     self.cx = 0
     self.cy = 0
 
-    self:loadTheme("2025theme")
-    self.theme:save("2025theme")
+    self:loadTheme(THEME)
+    self.theme:save(THEME)
     self:rebuildLayout()
 end
 
@@ -75,6 +77,10 @@ function ThemeEditor:loadTheme(themeName)
     self:rebuildLayout()
 end
 
+function ThemeEditor:saveTheme(destination)
+    self.theme:save(destination)
+end
+
 function ThemeEditor:mousemoved(x, y, dx, dy, istouch)
     if self.leftPanelVisible then
         local rx, ry =
@@ -118,6 +124,9 @@ function ThemeEditor:mousereleased(x, y, button, istouch, presses)
 end
 
 function ThemeEditor:keypressed(key, scancode, isrepeat)
+    if scancode == "s" and love.keyboard.isDown("lctrl") then
+        self:saveTheme(THEME)
+    end
     self.bg:keypressed(key, scancode, isrepeat)
     if self.layout:keypressed(key, scancode, isrepeat) then return end
 end

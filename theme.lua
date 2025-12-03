@@ -49,6 +49,10 @@ function Theme:loadTheme(name)
         v.fancyName = v.fancyName or ""
     end
 
+    table.sort(self.participantList, function(a, b)
+        return a.name < b.name
+    end)
+
     print(self.spec.bgMode)
 end
 
@@ -56,7 +60,7 @@ function Theme:save(destination)
     local path = "themes/" .. destination .. "/spec.json"
     print("saving to", path)
     local data = json.encode(self.spec)
-    print(data)
+    love.filesystem.write(path, data)
 end
 
 function Theme.load(name)
