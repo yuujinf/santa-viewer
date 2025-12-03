@@ -35,10 +35,17 @@ function Theme:loadTheme(name)
     local data = love.filesystem.read(path .. "/" .. "spec.json")
     self.spec = json.decode(data)
 
+    self.participantList = {}
+
     for k, v in pairs(self.spec.participants) do
+        table.insert(self.participantList, {
+            name = k,
+            value = v,
+        })
+
         v.xPos = v.xPos or 0
         v.yPos = v.yPos or 0
-        v.radius = v.radius or 10
+        v.radius = v.radius or 40
         v.fancyName = v.fancyName or ""
     end
 

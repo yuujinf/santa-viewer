@@ -12,9 +12,11 @@ end
 function WrappingBackground:initialize()
     self.image = self.image or love.graphics.newImage(self.filename)
     self.canvas = love.graphics.newCanvas(self.image:getDimensions())
+    self.extCanvas = love.graphics.newCanvas(self.image:getDimensions())
 
     self.image:setWrap("repeat", "repeat", "repeat")
     self.canvas:setWrap("repeat", "repeat", "repeat")
+    self.extCanvas:setWrap("repeat", "repeat", "repeat")
 
     self.dragging = false
     self.mouseOriginX = 0
@@ -26,10 +28,6 @@ function WrappingBackground:initialize()
 
     self.scaleLevel = 0
     self.scaleFactor = 1
-
-    self.arrowSrc = nil
-    self.arrowDst = nil
-    self.arrowCur = nil
 
     if self.mode == "fill" then
         local sw, sh = love.graphics.getDimensions()
@@ -68,7 +66,6 @@ function WrappingBackground:initialize()
             return mix(texturecolor, rb, 0) * color * vec4(tint,tint,tint,1.0);
         }
     ]])
-    self.shader:send("wrapIm", self.canvas)
     self.shader:send("canvasDims", { self.canvas:getDimensions() })
     self.shader:send("offset", { 0, 0 })
     self.shader:send("currentOffset", { 0, 0 })
@@ -93,49 +90,23 @@ function WrappingBackground:screenToCanvasCoords(sx, sy)
 end
 
 function WrappingBackground:mousemoved(x, y, dx, dy, istouch)
-    -- state.scene:mousemoved(x, y, dx, dy, istouch)
-    if self.dragging and love.mouse.isDown(1) then
+    if self.dragging and love.mouse.isDown(2) then
         self.curOffsetX, self.curOffsetY = x - self.mouseOriginX, y - self.mouseOriginY
-    end
-
-    if self.arrowSrc then
-        local px, py = self:screenToCanvasCoords(love.mouse.getPosition())
-
-        local bestDist, bestX, bestY
-        for ddx = -1, 2 do
-            for ddy = -1, 2 do
-                local cx, cy = px + ddx * self.canvas:getWidth(), py + ddy * self.canvas:getHeight()
-                local dist = math.sqrt((cx - self.arrowSrc[1]) ^ 2 + (cy - self.arrowSrc[2]) ^ 2)
-                if not bestDist or dist < bestDist then
-                    bestDist, bestX, bestY = dist, cx, cy
-                end
-            end
-        end
-        assert(bestX and bestY)
-        self.arrowCur = { bestX, bestY }
     end
 end
 
 function WrappingBackground:mousepressed(x, y, button, istouch, presses)
-    -- self.scene:mousepressed(x, y, button, istouch, presses)
-    if button == 1 then
-        if love.keyboard.isDown("lshift") then
-            local px, py = self:screenToCanvasCoords(love.mouse.getPosition())
-            self.arrowSrc = { px, py }
-            self.arrowCur = { px, py }
-        else
-            self.dragging = true
-            self.mouseOriginX = x
-            self.mouseOriginY = y
-            self.curOffsetX = 0
-            self.curOffsetY = 0
-        end
+    if button == 2 then
+        self.dragging = true
+        self.mouseOriginX = x
+        self.mouseOriginY = y
+        self.curOffsetX = 0
+        self.curOffsetY = 0
     end
 end
 
 function WrappingBackground:mousereleased(x, y, button, istouch, presses)
-    -- self.scene:mousereleased(x, y, button, istouch, presses)
-    if button == 1 then
+    if button == 2 then
         self.dragging = false
         self.offsetX = self.offsetX + self.curOffsetX
         self.offsetY = self.offsetY + self.curOffsetY
@@ -145,7 +116,6 @@ function WrappingBackground:mousereleased(x, y, button, istouch, presses)
 end
 
 function WrappingBackground:keypressed(key, scancode, isrepeat)
-    -- self.scene:keypressed(key, scancode, isrepeat)
 end
 
 function WrappingBackground:wheelmoved(dx, dy)
@@ -168,29 +138,13 @@ function WrappingBackground:draw()
     love.graphics.setColor(1, 1, 1)
     love.graphics.setLineWidth(1)
     love.graphics.draw(self.image, 0, 0)
-    -- love.graphics.rectangle("line", 0, 0, self.canvas:getDimensions())
-    if self.arrowSrc then
-        for dx = -1, 1 do
-            for dy = -1, 1 do
-                love.graphics.push()
-                love.graphics.translate(dx * self.canvas:getWidth(), dy * self.canvas:getHeight())
-                love.graphics.circle("fill", self.arrowSrc[1], self.arrowSrc[2], 5)
-                if self.arrowCur then
-                    love.graphics.circle("fill", self.arrowCur[1], self.arrowCur[2], 5)
-                    local ddx, ddy = self.arrowCur[1] - self.arrowSrc[1], self.arrowCur[2] - self.arrowSrc[2]
-                    love.graphics.line(
-                        self.arrowSrc[1], self.arrowSrc[2],
-                        self.arrowSrc[1] + ddx, self.arrowSrc[2] + ddy
-                    )
-                end
-                love.graphics.pop()
-            end
-        end
-    end
     love.graphics.setCanvas()
     self.shader:send("offset", { self.offsetX, self.offsetY })
     self.shader:send("currentOffset", { self.curOffsetX, self.curOffsetY })
     love.graphics.setShader(self.shader)
+    self.shader:send("wrapIm", self.canvas)
+    love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+    self.shader:send("wrapIm", self.extCanvas)
     love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
     love.graphics.setShader()
 end
