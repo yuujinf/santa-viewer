@@ -2,6 +2,7 @@
 # - a project directory containing a list of directories in the format 00-name
 # - a file consisting of ordered names
 
+import csv
 import sys
 import os
 from stat import *
@@ -31,13 +32,11 @@ if __name__ == "__main__":
         print(json.dumps(spec, sort_keys=True, indent=4))
     elif S_ISREG(stat.st_mode):
         with open(project) as file:
-            for i, line in enumerate(file):
-                if i == 0:
-                    continue
-                fields = line.split(",")
+            reader = csv.DictReader(file)
+            for i, row in enumerate(reader):
                 entry = {
                     "fancyName": "",
-                    "color": fields[4],
+                    "color": row["Color"].lower(),
                     "previousSantas": [],
                     "socials": {
                         'twitter': '',
@@ -46,13 +45,13 @@ if __name__ == "__main__":
                         'deviantart': '',
                     }
                 }
-                if fields[5] == "FALSE":
+                if row["2022"] == "TRUE":
                     entry["previousSantas"].append("2022")
-                if fields[6] == "FALSE":
+                if row["2023"] == "TRUE":
                     entry["previousSantas"].append("2023")
-                if fields[7] == "FALSE":
+                if row["2024"] == "TRUE":
                     entry["previousSantas"].append("2024")
-                spec["participants"][fields[2]] = entry
+                spec["participants"][row["Simple Name"]] = entry
             print(json.dumps(spec, sort_keys=True, indent=4))
 
     else:
