@@ -2,6 +2,17 @@ local Theme = {}
 
 local json = require("lib.json")
 
+local colorFromHex = require("lib.colorFromHex")
+
+COLORS = {
+    red = colorFromHex("fa4141"),
+    yellow = colorFromHex("fdbb2e"),
+    green = colorFromHex("9bdc70"),
+    cyan = colorFromHex("4bdafa"),
+    blue = colorFromHex("5074ea"),
+    purple = colorFromHex("c76ceb"),
+}
+
 function Theme:new(o)
     o = o or {}
     setmetatable(o, self)
@@ -61,6 +72,12 @@ function Theme:save(destination)
     print("saving to", path)
     local data = json.encode(self.spec)
     love.filesystem.write(path, data)
+end
+
+function Theme:getColor(colorName)
+    local col = COLORS[colorName]
+    if col then return col end
+    return { 1, 1, 1 }
 end
 
 function Theme.load(name)

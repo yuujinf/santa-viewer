@@ -159,7 +159,9 @@ function ThemeEditor:draw()
     love.graphics.setLineWidth(10)
 
     if self.currentParticipant then
-        local ptc = self.theme.participantList[self.currentParticipant].value
+        local pt = self.theme.participantList[self.currentParticipant]
+        local name = pt.name
+        local ptc = pt.value
         for dy = -1, 1 do
             for dx = -1, 1 do
                 love.graphics.push()
@@ -168,7 +170,9 @@ function ThemeEditor:draw()
                     dy * extCanvas:getHeight()
                 )
                 -- draw interior elements here
-                love.graphics.setColor(1, 1, 1)
+                love.graphics.setColor({ 0, 0, 0 })
+                love.graphics.circle("line", ptc.xPos, ptc.yPos, 45)
+                love.graphics.setColor(self.theme:getColor(ptc.color))
                 love.graphics.circle("line", ptc.xPos, ptc.yPos, 40)
                 love.graphics.pop()
             end
