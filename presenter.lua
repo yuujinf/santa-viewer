@@ -30,25 +30,33 @@ function Presenter:initialize()
     self.presentation = self.presentation or (self.projectName and Presentation.load(self.projectName))
     self.theme = self.theme or (self.themeName and Theme.load(self.themeName)) or Theme.nullTheme
 
-    if self.theme.bg then
-        self.bg = WB:new({
+    if self.theme.spec.bgMode == "fill" then
+        self.bgBack = WB:new({
             image = self.theme.bg,
-            mode = self.theme.spec.bgMode,
+            mode = "fill",
+        })
+        self.bg = WB:new({
+            image = self.theme.main,
+            mode = "fill",
         })
     else
         self.bg = WB:new({
-            filename = "assets/testBg.png",
-            mode = self.theme.spec.bgMode,
+            image = self.theme.bgMain,
+            mode = "wrap",
         })
     end
+
+    self.bg:setTint(1)
 
     self.currentSub = 1
     self.currentItem = 1
 
     self.scroll = 0
-    self.leftPanelVisible = true
+    self.leftPanelVisible = false
 
     self.presentedState = {}
+
+    self.mode = "explore"
 
     self:updateImageViewer()
 
@@ -135,6 +143,11 @@ function Presenter:setSubmission(i)
 end
 
 function Presenter:mousemoved(x, y, dx, dy, istouch)
+    if self.mode == "explore" then
+        self.bg:mousemoved(x, y, dx, dy, istouch)
+        return
+    end
+
     self.imageViewer:mousemoved(x, y, dx, dy, istouch)
 
     if self.leftPanelVisible then
@@ -156,6 +169,10 @@ function Presenter:mousemoved(x, y, dx, dy, istouch)
 end
 
 function Presenter:mousepressed(x, y, button, istouch, presses)
+    if self.mode == "explore" then
+        self.bg:mousepressed(x, y, button, istouch, presses)
+        return
+    end
     if self.hover and self.leftPanelVisible then
         self:setSubmission(self.hover)
         self.currentItem = 1
@@ -166,10 +183,18 @@ function Presenter:mousepressed(x, y, button, istouch, presses)
 end
 
 function Presenter:mousereleased(x, y, button, istouch, presses)
+    if self.mode == "explore" then
+        self.bg:mousereleased(x, y, button, istouch, presses)
+        return
+    end
     self.imageViewer:mousereleased(x, y, button, istouch, presses)
 end
 
 function Presenter:wheelmoved(dx, dy)
+    if self.mode == "explore" then
+        self.bg:wheelmoved(dx, dy)
+        return
+    end
     if not self.leftPanelRect:contains({ love.mouse.getPosition() }) or dy == 0 then
         self.imageViewer:wheelmoved(dx, dy)
         return
@@ -185,6 +210,11 @@ function Presenter:scrollItemPosition(i)
 end
 
 function Presenter:keypressed(key, scancode, isrepeat)
+    if self.mode == "explore" then
+        if scancode == "0" then
+            self.bg:zoomToFit()
+        end
+    end
     local rc = self.presentation.submissions[self.currentSub].recipient
     if key == "right" then
         if not self.presentedState[rc] then
@@ -258,44 +288,66 @@ function Presenter:update(dt)
 end
 
 function Presenter:draw()
-    self.bg:draw()
-    self.imageViewer:draw()
+    if self.theme.spec.bgMode == "fill" then
+        self.bgBack:draw()
+    end
 
-    self.layout:draw()
+    if self.mode == "explore" then
+        self.bg:draw()
 
-    -- Draw sender and recipient
-    local rc = self.presentation.submissions[self.currentSub].recipient
-    if self.presentedState[rc] then
-        local w, h = love.graphics.getDimensions()
-        if self.presentedState[rc].recipient then
-            love.graphics.setColor(1, 1, 1)
-            love.graphics.setFont(senderFontA)
-            love.graphics.print("RECIPIENT", 50, h - 50 - senderFontB:getHeight() - senderFontA:getHeight())
-            local name = self.presentation.submissions[self.currentSub].recipient
-            local sp = self.theme.spec.participants[name]
-            if sp and sp.fancyName ~= "" then
-                name = self.theme.spec.participants[name].fancyName
+        -- Draw theme circles
+        love.graphics.setCanvas(self.bg.extCanvas)
+        love.graphics.clear()
+        love.graphics.setLineWidth(self.theme.spec.radius / 10)
+        self.bg:doWrapped(function()
+            for i, p in ipairs(self.theme.participantList) do
+                love.graphics.setColor({ 0, 0, 0 })
+                love.graphics.circle("line", p.value.xPos, p.value.yPos, self.theme.spec.radius * 1.1)
+                love.graphics.setColor(self.theme:getColor(p.color))
+                love.graphics.circle("line", p.value.xPos, p.value.yPos, self.theme.spec.radius)
             end
-            love.graphics.setFont(senderFontB)
-            love.graphics.print(name, 50, h - 50 - senderFontB:getHeight())
-        end
-        if self.presentedState[rc].sender then
-            love.graphics.setColor(1, 1, 1)
-            love.graphics.setFont(senderFontA)
-            love.graphics.print(
-                "SENDER",
-                w - 50 - senderFontA:getWidth("SENDER"),
-                h - 50 - senderFontB:getHeight() - senderFontA:getHeight()
-            )
-            local name = self.presentation.submissions[self.currentSub].sender
-            local sp = self.theme.spec.participants[name]
-            if sp and sp.fancyName ~= "" then
-                name = self.theme.spec.participants[name].fancyName
+        end)
+        love.graphics.setCanvas()
+    else
+        self.imageViewer:draw()
+
+
+        -- Draw sender and recipient
+        local rc = self.presentation.submissions[self.currentSub].recipient
+        if self.presentedState[rc] then
+            local w, h = love.graphics.getDimensions()
+            if self.presentedState[rc].recipient then
+                love.graphics.setColor(1, 1, 1)
+                love.graphics.setFont(senderFontA)
+                love.graphics.print("RECIPIENT", 50, h - 50 - senderFontB:getHeight() - senderFontA:getHeight())
+                local name = self.presentation.submissions[self.currentSub].recipient
+                local sp = self.theme.spec.participants[name]
+                if sp and sp.fancyName ~= "" then
+                    name = self.theme.spec.participants[name].fancyName
+                end
+                love.graphics.setFont(senderFontB)
+                love.graphics.print(name, 50, h - 50 - senderFontB:getHeight())
             end
-            love.graphics.setFont(senderFontB)
-            love.graphics.print(name, w - 50 - senderFontB:getWidth(name), h - 50 - senderFontB:getHeight())
+            if self.presentedState[rc].sender then
+                love.graphics.setColor(1, 1, 1)
+                love.graphics.setFont(senderFontA)
+                love.graphics.print(
+                    "SENDER",
+                    w - 50 - senderFontA:getWidth("SENDER"),
+                    h - 50 - senderFontB:getHeight() - senderFontA:getHeight()
+                )
+                local name = self.presentation.submissions[self.currentSub].sender
+                local sp = self.theme.spec.participants[name]
+                if sp and sp.fancyName ~= "" then
+                    name = self.theme.spec.participants[name].fancyName
+                end
+                love.graphics.setFont(senderFontB)
+                love.graphics.print(name, w - 50 - senderFontB:getWidth(name), h - 50 - senderFontB:getHeight())
+            end
         end
     end
+
+    self.layout:draw()
 
     -- self.layout:drawDebugRects()
 end

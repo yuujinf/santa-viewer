@@ -36,6 +36,7 @@ function WrappingBackground:initialize()
             sh / self.image:getHeight())
     end
     self.mode = self.mode or "wrap"
+    self:setWrap(self.mode == "wrap")
 
     self.shader = love.graphics.newShader([[
         /* for some arcane reason this epsilon is necessary */
@@ -73,7 +74,15 @@ function WrappingBackground:initialize()
     self.shader:send("tint", 0.5)
 end
 
--- FIXME: Incorrect when zoomed out.
+function WrappingBackground:zoomToFit()
+    local sw, sh = love.graphics.getDimensions()
+    self.offsetX = 0
+    self.offsetY = 0
+    self.scaleFactor = math.min(
+        sw / self.image:getWidth(),
+        sh / self.image:getHeight())
+end
+
 function WrappingBackground:screenToCanvasCoords(sx, sy)
     local px, py =
         math.fmod(
@@ -121,6 +130,7 @@ function WrappingBackground:keypressed(key, scancode, isrepeat)
 end
 
 function WrappingBackground:wheelmoved(dx, dy)
+    -- TODO: copy the math from imageviewer over here
     if dy < 0 then
         self.scaleLevel = self.scaleLevel - 1
     elseif dy > 0 then
@@ -158,8 +168,30 @@ end
 function WrappingBackground:setWrap(wrap)
     if wrap then
         self.canvas:setWrap("repeat", "repeat", "repeat")
+        self.extCanvas:setWrap("repeat", "repeat", "repeat")
     else
-        self.canvas:setWrap("clamp", "clamp", "clamp")
+        self.canvas:setWrap("clampzero", "clampzero", "clampzero")
+        self.extCanvas:setWrap("clampzero", "clampzero", "clampzero")
+    end
+end
+
+function WrappingBackground:doWrapped(f)
+    if self.mode == "fill" then
+        f()
+        return
+    end
+
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            love.graphics.push()
+            love.graphics.translate(
+                dx * self.extCanvas:getWidth(),
+                dy * self.extCanvas:getHeight()
+            )
+            -- draw interior elements here
+            f()
+            love.graphics.pop()
+        end
     end
 end
 
