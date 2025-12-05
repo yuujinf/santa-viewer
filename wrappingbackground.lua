@@ -77,12 +77,13 @@ end
 function WrappingBackground:screenToCanvasCoords(sx, sy)
     local px, py =
         math.fmod(
-            sx / self.scaleFactor - self.offsetX - self.curOffsetX - self.canvas:getWidth() / 2 -
-            love.graphics.getWidth() / 2,
+            (sx - self.offsetX - self.curOffsetX -
+                love.graphics.getWidth() / 2) / self.scaleFactor - self.canvas:getWidth() / 2,
             self.canvas:getWidth()),
         math.fmod(
-            sy / self.scaleFactor - self.offsetY - self.curOffsetY - self.canvas:getHeight() / 2 -
-            love.graphics.getHeight() / 2,
+            (sy - self.offsetY - self.curOffsetY - love.graphics.getHeight() / 2) / self.scaleFactor -
+            self.canvas:getHeight() / 2,
+
             self.canvas:getHeight())
     if px < 0 then px = px + self.canvas:getWidth() end
     if py < 0 then py = py + self.canvas:getHeight() end
