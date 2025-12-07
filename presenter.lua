@@ -41,7 +41,7 @@ function Presenter:initialize()
         })
     else
         self.bg = WB:new({
-            image = self.theme.bgMain,
+            image = self.theme.main,
             mode = "wrap",
         })
     end
@@ -171,6 +171,15 @@ end
 function Presenter:mousepressed(x, y, button, istouch, presses)
     if self.mode == "explore" then
         self.bg:mousepressed(x, y, button, istouch, presses)
+
+        local sx, sy = self.bg:screenToCanvasCoords(x, y)
+        for i, p in ipairs(self.theme.participantList) do
+            local dx, dy = p.value.xPos - sx, p.value.yPos - sy
+            local dist = math.sqrt(dx * dx + dy * dy)
+            if dist < self.theme.spec.radius then
+                print(p.name)
+            end
+        end
         return
     end
     if self.hover and self.leftPanelVisible then
