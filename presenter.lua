@@ -113,7 +113,7 @@ function Presenter:next()
 
     self.currentItem = 1
     local s = self.currentSub + 1
-    if s >= self.presentation:numberOfSubmissions() then
+    if s > self.presentation:numberOfSubmissions() then
         s = 1
     end
     self:setSubmission(s)
@@ -227,7 +227,7 @@ function Presenter:keypressed(key, scancode, isrepeat)
     local rc = self.presentation.submissions[self.currentSub].recipient
     if key == "right" then
         if not self.presentedState[rc] then
-            self.imageViewer:hideMedia()
+            self.imageViewer:unhideMedia()
             self.presentedState[rc] = {
                 image = true,
             }
@@ -397,7 +397,7 @@ function Presenter:drawLeftPanel(rect)
         end
 
         local thisPersonsSub = self.presentation:findSubBySender(rc)
-        if self.presentedState[thisPersonsSub.recipient] and self.presentedState[thisPersonsSub.recipient].sender then
+        if thisPersonsSub and self.presentedState[thisPersonsSub.recipient] and self.presentedState[thisPersonsSub.recipient].sender then
             love.graphics.setColor(sentColor)
             love.graphics.circle("fill", rect.w - 60, (presenterFont:getHeight()) / 2, 10)
         end
