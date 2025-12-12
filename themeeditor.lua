@@ -1,7 +1,7 @@
 local Layout = require("lib.layout")
 local Scene = require("lib.scene")
 
-local THEME = "defaultTheme2"
+local THEME = "2025theme"
 
 local ThemeEditor = Scene.newScene()
 

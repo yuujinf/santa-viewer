@@ -60,6 +60,19 @@ function Theme:loadTheme(name)
         v.fancyName = v.fancyName or ""
     end
 
+    local posData = love.filesystem.read(path .. "/" .. "positions.json")
+    if posData then
+        local positions = json.decode(posData)
+        for a, b in pairs(positions) do
+            print(a, b)
+        end
+        for k, v in pairs(self.spec.participants) do
+            v.xPos = positions[k].x
+            v.yPos = positions[k].y
+        end
+    end
+
+
     table.sort(self.participantList, function(a, b)
         return a.name < b.name
     end)
@@ -72,6 +85,13 @@ function Theme:save(destination)
     print("saving to", path)
     local data = json.encode(self.spec)
     love.filesystem.write(path, data)
+
+    local posPath = "themes/" .. destination .. "/positions.json"
+    local posData = {}
+    for k, v in pairs(self.spec.participants) do
+        posData[k] = { x = v.xPos, y = v.yPos }
+    end
+    love.filesystem.write(posPath, json.encode(posData))
 end
 
 function Theme:getColor(colorName)
