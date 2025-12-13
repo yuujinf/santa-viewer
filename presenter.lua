@@ -60,6 +60,9 @@ function Presenter:initialize()
     self.leftPanelVisible = false
 
     self.participantStates = {}
+    self.creditsList = {}
+    self.creditsPos = 1
+
     for _, p in ipairs(self.theme.participantList) do
         local ps = {
             image = nil,
@@ -68,7 +71,25 @@ function Presenter:initialize()
 
         }
         self.participantStates[p.name] = ps
+        table.insert(self.creditsList, p.name)
     end
+
+    table.sort(self.creditsList, function(a, b)
+        if a == "stygianskies" then
+            return true
+        end
+        if b == "stygianskies" then
+            return false
+        end
+        if a == "smugdotpng" then
+            return true
+        end
+        if b == "smugdotpng" then
+            return false
+        end
+
+        return string.lower(self.theme:getName(a)) < string.lower(self.theme:getName(b))
+    end)
 
     for _, s in ipairs(self.presentation.submissions) do
         self.participantStates[s.sender].line = self:generateParticipantLine(s.sender, s.recipient)
@@ -176,6 +197,9 @@ function Presenter:setMode(mode)
     elseif self.mode == "side" then
         self:moveMediaToSide()
         self:updateCurrentHighlight()
+    elseif self.mode == "credits" then
+        self.creditsPos = 1
+        self:highlightPerson(self.creditsList[self.creditsPos], true)
     end
 
     self:rebuildLayout()
@@ -196,7 +220,7 @@ function Presenter:moveMediaToSide()
         self.imageSideRect.w - 40, self.imageSideRect.h - 40))
 end
 
-function Presenter:highlightPerson(p)
+function Presenter:highlightPerson(p, center)
     local p = self.theme.spec.participants[p]
     local sw, sh = love.graphics.getDimensions()
     self.bg.scaleFactor = 1
@@ -205,9 +229,15 @@ function Presenter:highlightPerson(p)
 
     local cx, cy = p.xPos, p.yPos
 
-    self.bg.offsetX, self.bg.offsetY =
-        -cx - cw / 2 + (self.imageSideLeftCX - sw / 2),
-        -cy - ch / 2 + (self.imageSideLeftCY - sh / 2)
+    if not center then
+        self.bg.offsetX, self.bg.offsetY =
+            -cx - cw / 2 + (self.imageSideLeftCX - sw / 2),
+            -cy - ch / 2 + (self.imageSideLeftCY - sh / 2)
+    else
+        self.bg.offsetX, self.bg.offsetY =
+            -cx - cw / 2,
+            -cy - ch / 2
+    end
 end
 
 function Presenter:highlightPair(sender)
@@ -483,6 +513,24 @@ function Presenter:keypressed(key, scancode, isrepeat)
     if scancode == "m" then
         self:setMode("side")
     end
+    if scancode == "c" then
+        self:setMode("credits")
+    end
+
+    if self.mode == "credits" then
+        if key == "right" then
+            if self.creditsPos == #self.creditsList then
+                self:setMode("explore")
+                return
+            end
+            self.creditsPos = self.creditsPos + 1
+            self:highlightPerson(self.creditsList[self.creditsPos], true)
+        else
+            self.creditsPos = math.max(self.creditsPos - 1, 1)
+            self:highlightPerson(self.creditsList[self.creditsPos], true)
+        end
+        return
+    end
     if self.mode ~= "image" then
         if scancode == "0" then
             self.bg:zoomToFit()
@@ -604,7 +652,35 @@ function Presenter:draw()
                     end)
             end)
         end
-        if self.hoverParticipant then
+
+        if self.mode == "credits" then
+            local currentP = self.creditsList[self.creditsPos]
+            local pd = self.theme.spec.participants[currentP]
+            outline({ 0, 0, 0 }, 5, function()
+                self.bg:doWrapped(function()
+                    self:drawCreditsBubble(currentP, nil)
+                end)
+            end)
+
+            local name = self.theme:getName(currentP)
+            local w = 500
+            self.bg:doWrapped(function()
+                love.graphics.setColor(0, 0, 0)
+                love.graphics.rectangle("fill",
+                    pd.xPos - w / 2,
+                    pd.yPos + 100,
+                    w,
+                    100
+                )
+
+                love.graphics.setColor(1, 1, 1)
+                love.graphics.setFont(senderFontA)
+                love.graphics.print(name, pd.xPos - senderFontA:getWidth(name) / 2, pd.yPos + 100)
+                self:drawPrevSantas(currentP, pd.xPos, pd.yPos + 100 + senderFontA:getHeight())
+            end)
+        end
+
+        if self.mode ~= "credits" and self.hoverParticipant then
             outline({ 0, 0, 0 }, 5, function()
                 self.bg:doWrapped(function()
                     self:drawParticipantBubble(self.hoverParticipant.name)
@@ -644,7 +720,7 @@ function Presenter:draw()
 
         self.bg:draw()
 
-        if self.mode ~= "explore" then
+        if self.mode == "side" then
             self.imageViewer:draw()
         end
     else
@@ -668,11 +744,7 @@ function Presenter:draw()
                 love.graphics.rectangle("fill",
                     self.rightTop.x, self.rightTop.y, self.rightTop.w, self.rightTop.h)
 
-                local name = self.presentation.submissions[self.currentSub].recipient
-                local sp = self.theme.spec.participants[name]
-                if sp and sp.fancyName ~= "" then
-                    name = self.theme.spec.participants[name].fancyName
-                end
+                local name = self.theme:getName(self.presentation.submissions[self.currentSub].recipient)
 
                 local w1, w2 = senderFontA:getWidth("RECIPIENT"), senderFontB:getWidth(name)
                 love.graphics.setColor(1, 1, 1)
@@ -717,7 +789,7 @@ function Presenter:draw()
     -- self.layout:drawDebugRects()
 end
 
-function Presenter:drawParticipantBubble(p, color)
+function Presenter:drawParticipantBubble(p, color, hideText)
     local name = p
     local sp = self.theme.spec.participants[p]
     if sp and sp.fancyName ~= "" then
@@ -729,8 +801,47 @@ function Presenter:drawParticipantBubble(p, color)
     love.graphics.setColor(self.theme:getColor(color or p.color))
     love.graphics.circle("line", p.xPos, p.yPos, self.theme.spec.radius)
 
+    if not hideText then
+        love.graphics.setFont(bubbleFont)
+        love.graphics.print(name, p.xPos + self.theme.spec.radius + 15, p.yPos - bubbleFont:getHeight() / 2)
+    end
+end
+
+function Presenter:drawCreditsBubble(p, color)
+    local name = p
+    local sp = self.theme.spec.participants[p]
+    if sp and sp.fancyName ~= "" then
+        name = self.theme.spec.participants[name].fancyName
+    end
+    p = self.theme.spec.participants[p]
+    love.graphics.setLineWidth(5)
+
+    love.graphics.setColor(self.theme:getColor(color or p.color))
+    love.graphics.circle("line", p.xPos, p.yPos, 2 * self.theme.spec.radius)
+end
+
+function Presenter:drawPrevSantas(p, x, y)
+    local pd = self.theme.spec.participants[p]
+    if #pd.previousSantas == 0 then
+        love.graphics.setColor(COLORS.green)
+        love.graphics.circle("fill", x, y + 10, 20)
+        return
+    end
+
     love.graphics.setFont(bubbleFont)
-    love.graphics.print(name, p.xPos + self.theme.spec.radius + 15, p.yPos - bubbleFont:getHeight() / 2)
+    if #pd.previousSantas == 1 then
+        love.graphics.setColor({ 1, 1, 1 })
+        love.graphics.print(pd.previousSantas[1], x - bubbleFont:getWidth(pd.previousSantas[1]) / 2, y)
+        return
+    end
+
+    local w = (#pd.previousSantas - 1) * 100
+
+    love.graphics.setColor(#pd.previousSantas == 3 and COLORS.yellow or { 1, 1, 1 })
+    for i, s in ipairs(pd.previousSantas) do
+        local xx = x - w / 2 + 100 * (i - 1)
+        love.graphics.print(s, xx - bubbleFont:getWidth(s) / 2, y)
+    end
 end
 
 function Presenter:drawParticipantArrow(p, color)

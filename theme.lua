@@ -38,7 +38,6 @@ function Theme:loadTheme(name)
         local newAv = love.graphics.newImage(avDir .. "/" .. a)
         if newAv then
             local basename = string.match(a, "(.+)-.+")
-            print(basename)
             self.avatars[basename] = newAv
         end
     end
@@ -57,14 +56,13 @@ function Theme:loadTheme(name)
         v.xPos = v.xPos or 0
         v.yPos = v.yPos or 0
         v.radius = v.radius or 40
-        v.fancyName = v.fancyName or ""
+        v.fancyName = v.fancyName or name
     end
 
     local posData = love.filesystem.read(path .. "/" .. "positions.json")
     if posData then
         local positions = json.decode(posData)
         for k, v in pairs(self.spec.participants) do
-            print(k)
             v.xPos = positions[k].x
             v.yPos = positions[k].y
         end
@@ -74,8 +72,6 @@ function Theme:loadTheme(name)
     table.sort(self.participantList, function(a, b)
         return a.name < b.name
     end)
-
-    print(self.spec.bgMode)
 end
 
 function Theme:save(destination)
@@ -100,6 +96,10 @@ end
 
 function Theme.load(name)
     return Theme:new({ themeName = name })
+end
+
+function Theme:getName(name)
+    return self.spec.participants[name].fancyName or name
 end
 
 return Theme

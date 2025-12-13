@@ -78,9 +78,11 @@ function WrappingBackground:zoomToFit()
     local sw, sh = love.graphics.getDimensions()
     self.offsetX = 0
     self.offsetY = 0
-    self.scaleFactor = math.min(
-        sw / self.image:getWidth(),
-        sh / self.image:getHeight())
+    self.curOffsetX = 0
+    self.curOffsetY = 0
+    -- self.scaleFactor = math.min(
+    --     sw / self.image:getWidth(),
+    --     sh / self.image:getHeight())
 end
 
 function WrappingBackground:screenToCanvasCoords(sx, sy)
