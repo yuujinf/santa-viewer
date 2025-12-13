@@ -10,10 +10,11 @@ local WB = require("wrappingbackground")
 
 local Presenter = {}
 
-local presenterFont = love.graphics.newFont(24)
+print(MAIN_FONT)
+local presenterFont = love.graphics.newFont(MAIN_FONT, 32)
 
-local senderFontA = love.graphics.newFont(24)
-local senderFontB = love.graphics.newFont(48)
+local senderFontA = love.graphics.newFont(MAIN_FONT, 64)
+local senderFontB = love.graphics.newFont(MAIN_FONT, 64)
 
 local sentColor = colorFromHex("648fff")
 local recvColor = colorFromHex("dc267f")
@@ -84,6 +85,7 @@ function Presenter:initialize()
     end
 
     self.mode = "explore"
+    self.prevMode = nil
 
     self.hoverParticipant = nil
 
@@ -122,12 +124,34 @@ function Presenter:rebuildLayout()
                 })
             end)
             b:with(Layout.newItem {
-                id = "imageSideArea",
                 sizing = {
                     width = Layout.percentSizing(0.3),
                     height = "grow",
                 },
-            })
+                direction = "v",
+            }, function()
+                b:with(Layout.newItem {
+                    id = "rightTop",
+                    sizing = {
+                        width = "grow",
+                        height = Layout.percentSizing(0.15),
+                    }
+                })
+                b:with(Layout.newItem {
+                    id = "imageSideArea",
+                    sizing = {
+                        width = "grow",
+                        height = "grow",
+                    },
+                })
+                b:with(Layout.newItem {
+                    id = "rightBot",
+                    sizing = {
+                        width = "grow",
+                        height = Layout.percentSizing(0.15),
+                    }
+                })
+            end)
         end
     )
 
@@ -137,6 +161,9 @@ function Presenter:rebuildLayout()
     self.imageSideLeftRect = self.layout:getById("imageSideViewRect").absRect
     self.imageSideLeftCX = self.imageSideLeftRect.x + self.imageSideLeftRect.w / 2
     self.imageSideLeftCY = self.imageSideLeftRect.y + self.imageSideLeftRect.h / 2
+
+    self.rightTop = self.layout:getById("rightTop").absRect
+    self.rightBot = self.layout:getById("rightBot").absRect
 end
 
 function Presenter:setMode(mode)
@@ -146,6 +173,7 @@ function Presenter:setMode(mode)
         self.imageViewer:zoomToFit()
     elseif self.mode == "side" then
         self:moveMediaToSide()
+        self:updateCurrentHighlight()
     end
 
     self:rebuildLayout()
@@ -153,8 +181,9 @@ end
 
 function Presenter:toggleSide()
     if self.mode == "image" then
-        self:setMode("side")
-    elseif self.mode == "side" then
+        self:setMode(self.prevMode)
+    else
+        self.prevMode = self.mode
         self:setMode("image")
     end
 end
@@ -405,15 +434,24 @@ function Presenter:keypressed(key, scancode, isrepeat)
             self:setMode("explore")
         end
     end
-    if scancode == "8" then
-        self:toggleSide()
+    if scancode == "b" then
+        self:setMode("explore")
+    end
+    if scancode == "n" then
+        self:setMode("image")
+    end
+    if scancode == "m" then
+        self:setMode("side")
     end
     if self.mode ~= "image" then
         if scancode == "0" then
             self.bg:zoomToFit()
         elseif key == "space" then
             self:setMode("image")
+            return
         end
+    end
+    if self.mode == "explore" then
         return
     end
     local rc = self.presentation.submissions[self.currentSub].recipient
@@ -437,8 +475,9 @@ function Presenter:keypressed(key, scancode, isrepeat)
             self:next()
             self:updateImageViewer()
         end
-
-        self:updateCurrentHighlight()
+        if self.mode == "side" then
+            self:updateCurrentHighlight()
+        end
     elseif key == "space" then
         self.imageViewer:unhideMedia()
         if not self.participantStates[rc].image then
@@ -512,6 +551,26 @@ function Presenter:draw()
         --             self:drawParticipantArrow(p.name)
         --         end
         --     end)
+
+        -- When in side mode, draw the current submission's arrow if that
+        -- information is known
+        if self.mode == "side" then
+            local currentSub = self.presentation.submissions[self.currentSub]
+            local partState = self.participantStates[currentSub.recipient]
+            self.bg:doWrapped(function()
+                    if partState.sender then
+                        self:drawParticipantBubble(currentSub.sender)
+                    end
+                    if partState.recipient then
+                        self:drawParticipantBubble(currentSub.recipient)
+                    end
+                end,
+                function()
+                    if partState.sender and partState.recipient then
+                        self:drawParticipantArrow(currentSub.sender)
+                    end
+                end)
+        end
         if self.hoverParticipant then
             self.bg:doWrapped(function()
                 self:drawParticipantBubble(self.hoverParticipant.name)
@@ -523,10 +582,10 @@ function Presenter:draw()
                 local partState = self.participantStates[thisParticipantsSub.recipient]
                 if partState.image and partState.sender and partState.recipient then
                     self.bg:doWrapped(function()
-                            self:drawParticipantBubble(thisParticipantsSub.recipient)
+                            self:drawParticipantBubble(thisParticipantsSub.recipient, { 1, 1, 1 })
                         end,
                         function()
-                            self:drawParticipantArrow(self.hoverParticipant.name)
+                            self:drawParticipantArrow(self.hoverParticipant.name, { 1, 1, 1 })
                         end)
                 end
             end
@@ -538,10 +597,10 @@ function Presenter:draw()
                 local partState = self.participantStates[self.hoverParticipant.name]
                 if partState.image and partState.sender and partState.recipient then
                     self.bg:doWrapped(function()
-                            self:drawParticipantBubble(thisParticipantsGift.sender)
+                            self:drawParticipantBubble(thisParticipantsGift.sender, { 1, 1, 1 })
                         end,
                         function()
-                            self:drawParticipantArrow(thisParticipantsGift.sender)
+                            self:drawParticipantArrow(thisParticipantsGift.sender, { 1, 1, 1 })
                         end)
                 end
             end
@@ -554,38 +613,6 @@ function Presenter:draw()
             self.imageViewer:draw()
         end
     else
-        local curSub = self.presentation.submissions[self.currentSub]
-        local revealedSender = self.participantStates[curSub.recipient].sender
-        local revealedRecipient = self.participantStates[curSub.recipient].recipient
-
-        if revealedSender then
-            love.graphics.setCanvas(self.bg.extCanvas)
-            self.bg:doWrapped(
-                function()
-                    self:drawParticipantBubble(curSub.sender)
-                end
-            )
-            love.graphics.setCanvas()
-        end
-        if revealedRecipient then
-            love.graphics.setCanvas(self.bg.extCanvas)
-            self.bg:doWrapped(
-                function()
-                    self:drawParticipantBubble(curSub.recipient)
-                end
-            )
-            love.graphics.setCanvas()
-        end
-        if revealedSender and revealedRecipient then
-            love.graphics.setCanvas(self.bg.extCanvas)
-            self.bg:doWrapped(
-                function()
-                    self:drawParticipantArrow(curSub.sender)
-                end
-            )
-            love.graphics.setCanvas()
-        end
-
         if self.mode == "image" then
             self.bg:setTint(0.5)
         else
@@ -594,8 +621,9 @@ function Presenter:draw()
         self.bg:draw()
 
         self.imageViewer:draw()
+    end
 
-
+    if self.mode ~= "explore" then
         -- Draw sender and recipient
         local rc = self.presentation.submissions[self.currentSub].recipient
         if self.participantStates[rc].image then
@@ -603,54 +631,49 @@ function Presenter:draw()
             if self.participantStates[rc].recipient then
                 love.graphics.setColor(0, 0, 0)
                 love.graphics.rectangle("fill",
-                    50, h - 50 - senderFontB:getHeight() - senderFontA:getHeight(), 400,
-                    senderFontA:getHeight() + senderFontB:getHeight())
-                love.graphics.setColor(1, 1, 1)
-                love.graphics.setFont(senderFontA)
-                love.graphics.print("RECIPIENT", 50, h - 50 - senderFontB:getHeight() - senderFontA:getHeight())
+                    self.rightTop.x, self.rightTop.y, self.rightTop.w, self.rightTop.h)
+
                 local name = self.presentation.submissions[self.currentSub].recipient
                 local sp = self.theme.spec.participants[name]
                 if sp and sp.fancyName ~= "" then
                     name = self.theme.spec.participants[name].fancyName
                 end
+
+                local w1, w2 = senderFontA:getWidth("SENDER"), senderFontB:getWidth(name)
+                love.graphics.setColor(1, 1, 1)
+                love.graphics.setFont(senderFontA)
+                love.graphics.print("RECIPIENT",
+                    self.rightTop.x + math.floor((self.rightTop.w - w1) / 2),
+                    self.rightTop.y)
+
                 love.graphics.setFont(senderFontB)
-                love.graphics.print(name, 50, h - 50 - senderFontB:getHeight())
+                love.graphics.print(name,
+                    self.rightTop.x + math.floor((self.rightTop.w - w2) / 2),
+                    self.rightTop.y + senderFontA:getHeight())
             end
+
             if self.participantStates[rc].sender then
                 love.graphics.setColor(0, 0, 0)
                 love.graphics.rectangle("fill",
-                    w - 450, h - 50 - senderFontB:getHeight() - senderFontA:getHeight(), 400,
-                    senderFontA:getHeight() + senderFontB:getHeight())
-                love.graphics.setColor(1, 1, 1)
-                love.graphics.setFont(senderFontA)
-                love.graphics.print(
-                    "SENDER",
-                    w - 50 - senderFontA:getWidth("SENDER"),
-                    h - 50 - senderFontB:getHeight() - senderFontA:getHeight()
-                )
+                    self.rightBot.x, self.rightBot.y, self.rightBot.w, self.rightBot.h)
+
                 local name = self.presentation.submissions[self.currentSub].sender
                 local sp = self.theme.spec.participants[name]
                 if sp and sp.fancyName ~= "" then
                     name = self.theme.spec.participants[name].fancyName
                 end
+
+                local w1, w2 = senderFontA:getWidth("SENDER"), senderFontB:getWidth(name)
+                love.graphics.setColor(1, 1, 1)
+                love.graphics.setFont(senderFontA)
+                love.graphics.print("SENDER",
+                    self.rightBot.x + math.floor((self.rightBot.w - w1) / 2),
+                    self.rightBot.y + self.rightBot.h - senderFontA:getHeight() - senderFontB:getHeight())
+
                 love.graphics.setFont(senderFontB)
-                love.graphics.print(name, w - 50 - senderFontB:getWidth(name), h - 50 - senderFontB:getHeight())
-                love.graphics.setCanvas(self.bg.extCanvas)
-                self.bg:doWrapped(
-                    function()
-                        self:drawParticipantBubble(self.presentation.submissions[self.currentSub].sender)
-                    end
-                )
-                love.graphics.setCanvas()
-            end
-            if self.participantStates[rc].recipient and self.participantStates[rc].sender then
-                love.graphics.setCanvas(self.bg.extCanvas)
-                self.bg:doWrapped(
-                    function()
-                        self:drawParticipantBubble(self.presentation.submissions[self.currentSub].sender)
-                    end
-                )
-                love.graphics.setCanvas()
+                love.graphics.print(name,
+                    self.rightBot.x + math.floor((self.rightBot.w - w2) / 2),
+                    self.rightBot.y + self.rightBot.h - senderFontB:getHeight())
             end
         end
     end
@@ -659,16 +682,16 @@ function Presenter:draw()
     -- self.layout:drawDebugRects()
 end
 
-function Presenter:drawParticipantBubble(p)
+function Presenter:drawParticipantBubble(p, color)
     p = self.theme.spec.participants[p]
     love.graphics.setLineWidth(self.theme.spec.radius / 10)
     love.graphics.setColor({ 0, 0, 0 })
     love.graphics.circle("line", p.xPos, p.yPos, self.theme.spec.radius * 1.1)
-    love.graphics.setColor(self.theme:getColor(p.color))
+    love.graphics.setColor(self.theme:getColor(color or p.color))
     love.graphics.circle("line", p.xPos, p.yPos, self.theme.spec.radius)
 end
 
-function Presenter:drawParticipantArrow(p)
+function Presenter:drawParticipantArrow(p, color)
     local ps = self.participantStates[p]
     p = self.theme.spec.participants[p]
     if ps and ps.line then
@@ -676,7 +699,7 @@ function Presenter:drawParticipantArrow(p)
         love.graphics.setLineWidth(12)
         love.graphics.line(ps.line.sx, ps.line.sy, ps.line.rx, ps.line.ry)
         love.graphics.setLineWidth(10)
-        love.graphics.setColor(self.theme:getColor(p.color))
+        love.graphics.setColor(self.theme:getColor(color or p.color))
         love.graphics.line(ps.line.sx, ps.line.sy, ps.line.rx, ps.line.ry)
     end
 end

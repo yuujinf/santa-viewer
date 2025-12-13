@@ -12,7 +12,8 @@ if __name__ == "__main__":
     project = sys.argv[1]
     spec = {
         'participants': {},
-        'bgMode': 'fill'}
+        'bgMode': 'wrap',
+        'radius': 40}
     if project is None:
         raise Exception("Must provide project directory/name file")
     stat = os.stat(project)
@@ -35,7 +36,7 @@ if __name__ == "__main__":
             reader = csv.DictReader(file)
             for i, row in enumerate(reader):
                 entry = {
-                    "fancyName": "",
+                    "fancyName": row["Fancy Name"],
                     "color": row["Color"].lower(),
                     "previousSantas": [],
                     "socials": {

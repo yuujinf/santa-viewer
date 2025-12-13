@@ -64,6 +64,7 @@ function Theme:loadTheme(name)
     if posData then
         local positions = json.decode(posData)
         for k, v in pairs(self.spec.participants) do
+            print(k)
             v.xPos = positions[k].x
             v.yPos = positions[k].y
         end
