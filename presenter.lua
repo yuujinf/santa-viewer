@@ -168,7 +168,6 @@ function Presenter:setSubmission(i)
 end
 
 function Presenter:generateParticipantLine(sender, recipient)
-    print(sender, recipient)
     local ln = {
         sx = self.theme.spec.participants[sender].xPos,
         sy = self.theme.spec.participants[sender].yPos,
@@ -316,13 +315,10 @@ function Presenter:keypressed(key, scancode, isrepeat)
     elseif key == "space" then
         self.imageViewer:unhideMedia()
         if not self.participantStates[rc].image then
-            print("set image")
             self.participantStates[rc].image = true
         elseif not self.participantStates[rc].recipient then
-            print("set rc")
             self.participantStates[rc].recipient = true
         elseif not self.participantStates[rc].sender then
-            print("set send")
             self.participantStates[rc].sender = true
         end
     elseif scancode == "1" and self.participantStates[rc] then
@@ -398,7 +394,6 @@ function Presenter:draw()
         local rc = self.presentation.submissions[self.currentSub].recipient
         if self.participantStates[rc].image then
             local w, h = love.graphics.getDimensions()
-            print(self.participantStates[rc].recipient)
             if self.participantStates[rc].recipient then
                 love.graphics.setColor(1, 1, 1)
                 love.graphics.setFont(senderFontA)
