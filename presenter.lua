@@ -117,6 +117,11 @@ function Presenter:rebuildLayout()
     self.leftPanelRect = self.layout:getById("leftPanel").absRect
 end
 
+function Presenter:setMode(mode)
+    self.mode = mode
+    self:rebuildLayout()
+end
+
 function Presenter:updateImageViewer()
     local mediaFilename = self.presentation.submissions[self.currentSub].items[self.currentItem].path
     -- FIXME: This is a blocking operation, and is slow on large images. Fix it in the future to use
@@ -281,19 +286,22 @@ end
 function Presenter:keypressed(key, scancode, isrepeat)
     if scancode == "7" then
         if self.mode == "explore" then
-            self.mode = "imageMain"
+            self:setMode("imageMain")
         elseif self.mode == "imageMain" then
-            self.mode = "explore"
+            self:setMode("explore")
         end
     end
     if self.mode == "explore" then
         if scancode == "0" then
             self.bg:zoomToFit()
+        elseif key == "space" then
+            self:setMode("imageMain")
         end
+        return
     end
     local rc = self.presentation.submissions[self.currentSub].recipient
     if key == "right" then
-        if not self.participantStates[rc] then
+        if not self.participantStates[rc].image then
             self.imageViewer:unhideMedia()
             self.participantStates[rc] = {
                 image = true,
@@ -387,6 +395,8 @@ function Presenter:draw()
         self.bg:draw()
     else
         self.bg:draw()
+        love.graphics.setColor({ 0, 0, 0, 0.5 })
+        love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
         self.imageViewer:draw()
 
 

@@ -233,4 +233,7 @@ function ImageViewer:zoomToFit()
     self.zoomMode = "fit"
 end
 
+function ImageViewer:moveToSide(rect)
+end
+
 return ImageViewer
