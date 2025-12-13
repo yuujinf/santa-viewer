@@ -13,6 +13,7 @@ local Presenter = {}
 
 print(MAIN_FONT)
 local presenterFont = love.graphics.newFont(MAIN_FONT, 32)
+local bubbleFont = love.graphics.newFont(MAIN_FONT, 32)
 
 local senderFontA = love.graphics.newFont(MAIN_FONT, 64)
 local senderFontB = love.graphics.newFont(MAIN_FONT, 64)
@@ -343,6 +344,45 @@ function Presenter:generateParticipantLine(sender, recipient)
     return ln
 end
 
+function Presenter:advance()
+    local rc = self.presentation.submissions[self.currentSub].recipient
+    if not self.participantStates[rc].image then
+        self.imageViewer:unhideMedia()
+        self.participantStates[rc].image = true
+    elseif
+        self.currentItem == self.presentation:numberOfItems(self.currentSub)
+    then
+        if self.mode ~= "side" then
+            self:setMode("side")
+            return
+        end
+        if
+            not self.participantStates[rc].recipient
+        then
+            self.participantStates[rc].recipient = true
+        elseif
+            not self.participantStates[rc].sender
+        then
+            self.participantStates[rc].sender = true
+        else
+            self:setMode("image")
+            self:next()
+            self:updateImageViewer()
+            local rc = self.presentation.submissions[self.currentSub].recipient
+            if self.participantStates[rc].image and self.participantStates[rc].sender and self.participantStates[rc].recipient then
+                self:setMode("side")
+            end
+        end
+    else
+        self:next()
+        self:updateImageViewer()
+    end
+
+    if self.mode == "side" then
+        self:updateCurrentHighlight()
+    end
+end
+
 function Presenter:mousemoved(x, y, dx, dy, istouch)
     if self.mode ~= "image" then
         self.bg:mousemoved(x, y, dx, dy, istouch)
@@ -446,8 +486,17 @@ function Presenter:keypressed(key, scancode, isrepeat)
     if self.mode ~= "image" then
         if scancode == "0" then
             self.bg:zoomToFit()
-        elseif key == "space" then
+        elseif key == "space" or key == "right" and self.mode == "explore" then
             self:setMode("image")
+            for i, p in ipairs(self.presentation.submissions) do
+                print(p.recipient, p.sender)
+                if not self.participantStates[p.recipient].image then
+                    self:setSubmission(i)
+                    self.currentItem = 1
+                    self:updateImageViewer()
+                    break
+                end
+            end
             return
         end
     end
@@ -456,35 +505,16 @@ function Presenter:keypressed(key, scancode, isrepeat)
     end
     local rc = self.presentation.submissions[self.currentSub].recipient
     if key == "right" then
-        if not self.participantStates[rc].image then
-            self.imageViewer:unhideMedia()
-            self.participantStates[rc].image = true
-        elseif
-            self.currentItem == self.presentation:numberOfItems(self.currentSub)
-            and not self.participantStates[rc].recipient
-        then
-            self.participantStates[rc].recipient = true
-        elseif
-            self.currentItem == self.presentation:numberOfItems(self.currentSub)
-            and not self.participantStates[rc].sender
-        then
-            self.participantStates[rc].sender = true
-        else
-            self:next()
-            self:updateImageViewer()
-        end
-        if self.mode == "side" then
-            self:updateCurrentHighlight()
-        end
+        self:advance()
     elseif key == "space" then
-        self.imageViewer:unhideMedia()
-        if not self.participantStates[rc].image then
-            self.participantStates[rc].image = true
-        elseif not self.participantStates[rc].recipient then
-            self.participantStates[rc].recipient = true
-        elseif not self.participantStates[rc].sender then
-            self.participantStates[rc].sender = true
-        end
+        -- self.imageViewer:unhideMedia()
+        -- if not self.participantStates[rc].image then
+        --     self.participantStates[rc].image = true
+        -- elseif not self.participantStates[rc].recipient then
+        --     self.participantStates[rc].recipient = true
+        -- elseif not self.participantStates[rc].sender then
+        --     self.participantStates[rc].sender = true
+        -- end
     elseif scancode == "1" and self.participantStates[rc] then
         self.participantStates[rc].recipient = true
     elseif scancode == "2" and self.participantStates[rc] then
@@ -688,22 +718,43 @@ function Presenter:draw()
 end
 
 function Presenter:drawParticipantBubble(p, color)
+    local name = p
+    local sp = self.theme.spec.participants[p]
+    if sp and sp.fancyName ~= "" then
+        name = self.theme.spec.participants[name].fancyName
+    end
     p = self.theme.spec.participants[p]
     love.graphics.setLineWidth(5)
+
     love.graphics.setColor(self.theme:getColor(color or p.color))
     love.graphics.circle("line", p.xPos, p.yPos, self.theme.spec.radius)
+
+    love.graphics.setFont(bubbleFont)
+    love.graphics.print(name, p.xPos + self.theme.spec.radius + 15, p.yPos - bubbleFont:getHeight() / 2)
 end
 
 function Presenter:drawParticipantArrow(p, color)
     local ps = self.participantStates[p]
     p = self.theme.spec.participants[p]
     if ps and ps.line then
-        -- love.graphics.setColor({ 0, 0, 0 })
-        -- love.graphics.setLineWidth(12)
-        -- love.graphics.line(ps.line.sx, ps.line.sy, ps.line.rx, ps.line.ry)
-        love.graphics.setLineWidth(10)
+        love.graphics.setLineWidth(5)
         love.graphics.setColor(self.theme:getColor(color or p.color))
         love.graphics.line(ps.line.sx, ps.line.sy, ps.line.rx, ps.line.ry)
+
+        local dx, dy = ps.line.rx - ps.line.sx, ps.line.ry - ps.line.sy
+        local D = math.sqrt(dx * dx + dy * dy)
+        local ndx, ndy = dx / D, dy / D
+        local nnx, nny = ndy, -ndx
+
+        local p1x, p1y = ps.line.rx + 20 * (nnx - ndx), ps.line.ry + 20 * (nny - ndy)
+        local p2x, p2y = ps.line.rx + 20 * (-nnx - ndx), ps.line.ry + 20 * (-nny - ndy)
+        love.graphics.line(ps.line.rx, ps.line.ry, p1x, p1y)
+        love.graphics.line(ps.line.rx, ps.line.ry, p2x, p2y)
+
+        love.graphics.circle("fill", ps.line.sx, ps.line.sy, 5 / 2)
+        love.graphics.circle("fill", ps.line.rx, ps.line.ry, 5 / 2)
+        love.graphics.circle("fill", p1x, p1y, 5 / 2)
+        love.graphics.circle("fill", p2x, p2y, 5 / 2)
     end
 end
 
