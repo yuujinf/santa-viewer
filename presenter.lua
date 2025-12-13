@@ -84,8 +84,7 @@ function Presenter:initialize()
     --     end
 
     self.mode = "explore"
-    self.onSide = true
-
+    self.onSide = false
 
     self:rebuildLayout()
     self:updateImageViewer()
@@ -143,6 +142,19 @@ function Presenter:setMode(mode)
     if mode == "imageSide" then
         self:moveMediaToSide()
     end
+end
+
+function Presenter:setSide(side)
+    self.onSide = side
+    if self.onSide then
+        self:moveMediaToSide()
+    else
+        self.imageViewer:zoomToFit()
+    end
+end
+
+function Presenter:toggleSide()
+    self:setSide(not self.onSide)
 end
 
 function Presenter:moveMediaToSide()
@@ -325,7 +337,7 @@ function Presenter:keypressed(key, scancode, isrepeat)
         end
     end
     if scancode == "8" then
-        self.onSide = not self.onSide
+        self:toggleSide()
         if self.onSide then
             self:moveMediaToSide()
         else
@@ -337,6 +349,7 @@ function Presenter:keypressed(key, scancode, isrepeat)
             self.bg:zoomToFit()
         elseif key == "space" then
             self:setMode("image")
+            self:setSide(false)
         end
         return
     end

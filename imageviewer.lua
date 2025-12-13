@@ -100,6 +100,16 @@ function ImageViewer:draw()
     end
 
     local sw, sh = love.graphics.getDimensions()
+    local xx, yy = math.floor(sw / 2 + self.offsetX + self.curOffsetX),
+        math.floor(sh / 2 + self.offsetY + self.curOffsetY)
+    xx, yy = xx + math.floor(-self:getMediaWidth() * self.scaleFactor / 2),
+        yy + math.floor(-self:getMediaHeight() * self.scaleFactor / 2)
+    love.graphics.setColor(0, 0, 0)
+    love.graphics.rectangle("fill",
+        xx - 10, yy - 10,
+        self:getMediaWidth() * self.scaleFactor + 20,
+        self:getMediaHeight() * self.scaleFactor + 20)
+
     love.graphics.push()
     love.graphics.translate(
         math.floor(sw / 2 + self.offsetX + self.curOffsetX),
@@ -109,8 +119,6 @@ function ImageViewer:draw()
     love.graphics.translate(math.floor(-self:getMediaWidth() / 2), math.floor(-self:getMediaHeight() / 2))
 
     -- Draw background rectangle
-    -- love.graphics.setColor(1, 1, 1)
-    -- love.graphics.rectangle("fill", -10, -10, self:getMediaWidth() + 20, self:getMediaHeight()() + 20)
     if self.hide then
         love.graphics.setColor(1, 0, 0)
         love.graphics.rectangle("fill", 0, 0, self:getMediaDimensions())
