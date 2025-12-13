@@ -186,7 +186,7 @@ if __name__ == "__main__":
                     print(f"Encountered exception in '{file}': {e}")
 
                 _, ext = os.path.splitext(file)
-                if ext not in [".png",".jpg",".jpeg",".ogv" ".ogx"]:
+                if ext not in [".png",".jpg",".jpeg",".ogv"".ogx"]:
                     print(f"Unrecognized extension '{ext}' in '{file}'")
 
                 m = giftFileRegex.match(file)

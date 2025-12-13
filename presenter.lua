@@ -2,6 +2,7 @@ local Layout = require("lib.layout")
 local colorFromHex = require("lib.colorFromHex")
 
 local AABB = require("lib.aabb")
+local outline = require("lib.outline")
 
 local Presentation = require("presentation")
 local ImageViewer = require("imageviewer")
@@ -134,7 +135,7 @@ function Presenter:rebuildLayout()
                     id = "rightTop",
                     sizing = {
                         width = "grow",
-                        height = Layout.percentSizing(0.15),
+                        height = Layout.percentSizing(0.125),
                     }
                 })
                 b:with(Layout.newItem {
@@ -148,7 +149,7 @@ function Presenter:rebuildLayout()
                     id = "rightBot",
                     sizing = {
                         width = "grow",
-                        height = Layout.percentSizing(0.15),
+                        height = Layout.percentSizing(0.125),
                     }
                 })
             end)
@@ -377,7 +378,6 @@ function Presenter:mousepressed(x, y, button, istouch, presses)
         self.hoverParticipant = self:participantAt(x, y)
         if self.hoverParticipant and button == 1 then
             local idx = self.presentation:findSubIndexByRecipient(self.hoverParticipant.name)
-            print(idx)
             if idx then
                 self:setSubmission(idx)
                 self.currentItem = 1
@@ -458,9 +458,7 @@ function Presenter:keypressed(key, scancode, isrepeat)
     if key == "right" then
         if not self.participantStates[rc].image then
             self.imageViewer:unhideMedia()
-            self.participantStates[rc] = {
-                image = true,
-            }
+            self.participantStates[rc].image = true
         elseif
             self.currentItem == self.presentation:numberOfItems(self.currentSub)
             and not self.participantStates[rc].recipient
@@ -538,6 +536,9 @@ function Presenter:draw()
     if self.mode ~= "image" then
         -- Draw theme circles
         love.graphics.setCanvas(self.bg.extCanvas)
+        love.graphics.setColor({ 1, 1, 1 })
+        love.graphics.setLineWidth(5)
+        love.graphics.rectangle("line", 0, 0, love.graphics.getDimensions())
         -- self.bg:doWrapped(
         --     function()
         --         -- Draw participant bubbles
@@ -557,53 +558,57 @@ function Presenter:draw()
         if self.mode == "side" then
             local currentSub = self.presentation.submissions[self.currentSub]
             local partState = self.participantStates[currentSub.recipient]
-            self.bg:doWrapped(function()
-                    if partState.sender then
-                        self:drawParticipantBubble(currentSub.sender)
-                    end
-                    if partState.recipient then
-                        self:drawParticipantBubble(currentSub.recipient)
-                    end
-                end,
-                function()
-                    if partState.sender and partState.recipient then
-                        self:drawParticipantArrow(currentSub.sender)
-                    end
-                end)
+            outline({ 0, 0, 0 }, 5, function()
+                self.bg:doWrapped(function()
+                        if partState.sender then
+                            self:drawParticipantBubble(currentSub.sender)
+                        end
+                        if partState.recipient then
+                            self:drawParticipantBubble(currentSub.recipient)
+                        end
+                    end,
+                    function()
+                        if partState.sender and partState.recipient then
+                            self:drawParticipantArrow(currentSub.sender)
+                        end
+                    end)
+            end)
         end
         if self.hoverParticipant then
-            self.bg:doWrapped(function()
-                self:drawParticipantBubble(self.hoverParticipant.name)
+            outline({ 0, 0, 0 }, 5, function()
+                self.bg:doWrapped(function()
+                    self:drawParticipantBubble(self.hoverParticipant.name)
+                end)
+
+                -- Attempt to draw a path from the hovered participant's gift to its recipient
+                local thisParticipantsSub = self.presentation:findSubBySender(self.hoverParticipant.name)
+                if thisParticipantsSub then
+                    local partState = self.participantStates[thisParticipantsSub.recipient]
+                    if partState.image and partState.sender and partState.recipient then
+                        self.bg:doWrapped(function()
+                                self:drawParticipantBubble(thisParticipantsSub.recipient, { 1, 1, 1 })
+                            end,
+                            function()
+                                self:drawParticipantArrow(self.hoverParticipant.name, { 1, 1, 1 })
+                            end)
+                    end
+                end
+
+                -- Attempt to draw a path from the hovered participant's Secret Santa to that
+                -- participant.
+                local thisParticipantsGift = self.presentation:findSubByRecipient(self.hoverParticipant.name)
+                if thisParticipantsGift then
+                    local partState = self.participantStates[self.hoverParticipant.name]
+                    if partState.image and partState.sender and partState.recipient then
+                        self.bg:doWrapped(function()
+                                self:drawParticipantBubble(thisParticipantsGift.sender, { 1, 1, 1 })
+                            end,
+                            function()
+                                self:drawParticipantArrow(thisParticipantsGift.sender, { 1, 1, 1 })
+                            end)
+                    end
+                end
             end)
-
-            -- Attempt to draw a path from the hovered participant's gift to its recipient
-            local thisParticipantsSub = self.presentation:findSubBySender(self.hoverParticipant.name)
-            if thisParticipantsSub then
-                local partState = self.participantStates[thisParticipantsSub.recipient]
-                if partState.image and partState.sender and partState.recipient then
-                    self.bg:doWrapped(function()
-                            self:drawParticipantBubble(thisParticipantsSub.recipient, { 1, 1, 1 })
-                        end,
-                        function()
-                            self:drawParticipantArrow(self.hoverParticipant.name, { 1, 1, 1 })
-                        end)
-                end
-            end
-
-            -- Attempt to draw a path from the hovered participant's Secret Santa to that
-            -- participant.
-            local thisParticipantsGift = self.presentation:findSubByRecipient(self.hoverParticipant.name)
-            if thisParticipantsGift then
-                local partState = self.participantStates[self.hoverParticipant.name]
-                if partState.image and partState.sender and partState.recipient then
-                    self.bg:doWrapped(function()
-                            self:drawParticipantBubble(thisParticipantsGift.sender, { 1, 1, 1 })
-                        end,
-                        function()
-                            self:drawParticipantArrow(thisParticipantsGift.sender, { 1, 1, 1 })
-                        end)
-                end
-            end
         end
         love.graphics.setCanvas()
 
@@ -639,7 +644,7 @@ function Presenter:draw()
                     name = self.theme.spec.participants[name].fancyName
                 end
 
-                local w1, w2 = senderFontA:getWidth("SENDER"), senderFontB:getWidth(name)
+                local w1, w2 = senderFontA:getWidth("RECIPIENT"), senderFontB:getWidth(name)
                 love.graphics.setColor(1, 1, 1)
                 love.graphics.setFont(senderFontA)
                 love.graphics.print("RECIPIENT",
@@ -684,9 +689,7 @@ end
 
 function Presenter:drawParticipantBubble(p, color)
     p = self.theme.spec.participants[p]
-    love.graphics.setLineWidth(self.theme.spec.radius / 10)
-    love.graphics.setColor({ 0, 0, 0 })
-    love.graphics.circle("line", p.xPos, p.yPos, self.theme.spec.radius * 1.1)
+    love.graphics.setLineWidth(5)
     love.graphics.setColor(self.theme:getColor(color or p.color))
     love.graphics.circle("line", p.xPos, p.yPos, self.theme.spec.radius)
 end
@@ -695,9 +698,9 @@ function Presenter:drawParticipantArrow(p, color)
     local ps = self.participantStates[p]
     p = self.theme.spec.participants[p]
     if ps and ps.line then
-        love.graphics.setColor({ 0, 0, 0 })
-        love.graphics.setLineWidth(12)
-        love.graphics.line(ps.line.sx, ps.line.sy, ps.line.rx, ps.line.ry)
+        -- love.graphics.setColor({ 0, 0, 0 })
+        -- love.graphics.setLineWidth(12)
+        -- love.graphics.line(ps.line.sx, ps.line.sy, ps.line.rx, ps.line.ry)
         love.graphics.setLineWidth(10)
         love.graphics.setColor(self.theme:getColor(color or p.color))
         love.graphics.line(ps.line.sx, ps.line.sy, ps.line.rx, ps.line.ry)
