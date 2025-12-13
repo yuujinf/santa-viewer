@@ -234,6 +234,13 @@ function ImageViewer:zoomToFit()
 end
 
 function ImageViewer:moveToSide(rect)
+    local sw, sh = love.graphics.getDimensions()
+    local cx = math.floor(rect.x + rect.w / 2)
+    local cy = math.floor(rect.y + rect.h / 2)
+    self.offsetX = rect.x - math.floor((sw - rect.w) / 2)
+    self.offsetY = rect.y - math.floor((sh - rect.h) / 2)
+    self.scaleFactor =
+        math.min(rect.w / self:getMediaWidth(), rect.h / self:getMediaHeight())
 end
 
 return ImageViewer

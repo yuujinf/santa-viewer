@@ -1,6 +1,8 @@
 local Layout = require("lib.layout")
 local colorFromHex = require("lib.colorFromHex")
 
+local AABB = require("lib.aabb")
+
 local Presentation = require("presentation")
 local ImageViewer = require("imageviewer")
 local Theme = require("theme")
@@ -82,10 +84,11 @@ function Presenter:initialize()
     --     end
 
     self.mode = "explore"
+    self.onSide = true
 
-    self:updateImageViewer()
 
     self:rebuildLayout()
+    self:updateImageViewer()
 end
 
 function Presenter:rebuildLayout()
@@ -94,32 +97,58 @@ function Presenter:rebuildLayout()
     self.layout = b:with(
         Layout.newItem({
             sizing = Layout.rectSizing(self.screenW, self.screenH),
-            padding = Layout.padding(10),
+            padding = Layout.padding(40),
             childGap = 10,
         }),
         function()
-            b:with(Layout.newItem({
-                id = "leftPanel",
+            b:with(Layout.newItem {
                 sizing = {
-                    width = Layout.percentSizing(0.2),
+                    width = "grow",
                     height = "grow",
                 },
-                drawer = function(l)
-                    if self.leftPanelVisible then
-                        self:drawLeftPanel(l.rect)
-                    end
-                end,
-            }))
+            }, function()
+                b:with(Layout.newItem {
+                    id = "leftPanel",
+                    sizing = {
+                        width = Layout.percentSizing(0.3),
+                        height = "grow",
+                    },
+                    drawer = function(l)
+                        if self.leftPanelVisible then
+                            self:drawLeftPanel(l.rect)
+                        end
+                    end,
+                })
+            end)
+            b:with(Layout.newItem {
+                id = "imageSideArea",
+                sizing = {
+                    width = Layout.percentSizing(0.3),
+                    height = "grow",
+                },
+            })
         end
     )
 
     self.layout:rebuildLayout()
     self.leftPanelRect = self.layout:getById("leftPanel").absRect
+    self.imageSideRect = self.layout:getById("imageSideArea").absRect
 end
 
 function Presenter:setMode(mode)
     self.mode = mode
+
     self:rebuildLayout()
+
+    if mode == "imageSide" then
+        self:moveMediaToSide()
+    end
+end
+
+function Presenter:moveMediaToSide()
+    self.imageViewer:moveToSide(AABB:new(
+        self.imageSideRect.x + 20, self.imageSideRect.y + 20,
+        self.imageSideRect.w - 40, self.imageSideRect.h - 40))
 end
 
 function Presenter:updateImageViewer()
@@ -127,7 +156,11 @@ function Presenter:updateImageViewer()
     -- FIXME: This is a blocking operation, and is slow on large images. Fix it in the future to use
     -- threads to do the file load asynchronously
     self.imageViewer:setMedia(mediaFilename)
-    self.imageViewer:zoomToFit()
+    if self.onSide then
+        self:moveMediaToSide()
+    else
+        self.imageViewer:zoomToFit()
+    end
     if not self.participantStates[self.presentation.submissions[self.currentSub].recipient].image then
         self.imageViewer:hideMedia()
     else
@@ -286,16 +319,24 @@ end
 function Presenter:keypressed(key, scancode, isrepeat)
     if scancode == "7" then
         if self.mode == "explore" then
-            self:setMode("imageMain")
-        elseif self.mode == "imageMain" then
+            self:setMode("image")
+        elseif self.mode == "image" then
             self:setMode("explore")
+        end
+    end
+    if scancode == "8" then
+        self.onSide = not self.onSide
+        if self.onSide then
+            self:moveMediaToSide()
+        else
+            self.imageViewer:zoomToFit()
         end
     end
     if self.mode == "explore" then
         if scancode == "0" then
             self.bg:zoomToFit()
         elseif key == "space" then
-            self:setMode("imageMain")
+            self:setMode("image")
         end
         return
     end
@@ -393,10 +434,12 @@ function Presenter:draw()
             end)
         love.graphics.setCanvas()
         self.bg:draw()
-    else
+    elseif self.mode == "image" then
         self.bg:draw()
-        love.graphics.setColor({ 0, 0, 0, 0.5 })
-        love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+        if not self.onSide then
+            love.graphics.setColor({ 0, 0, 0, 0.5 })
+            love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+        end
         self.imageViewer:draw()
 
 
@@ -437,7 +480,7 @@ function Presenter:draw()
 
     self.layout:draw()
 
-    -- self.layout:drawDebugRects()
+    self.layout:drawDebugRects()
 end
 
 function Presenter:drawParticipantBubble(p)
