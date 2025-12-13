@@ -54,7 +54,32 @@ function Presenter:initialize()
     self.scroll = 0
     self.leftPanelVisible = false
 
-    self.presentedState = {}
+    self.participantStates = {}
+    for _, p in ipairs(self.theme.participantList) do
+        local ps = {
+            image = nil,
+            recipient = nil,
+            sender = nil,
+
+        }
+        self.participantStates[p.name] = ps
+    end
+
+    for _, s in ipairs(self.presentation.submissions) do
+        self.participantStates[s.sender].line = self:generateParticipantLine(s.sender, s.recipient)
+    end
+
+    --     for i, p in ipairs(self.theme.participantList) do
+    --         if not self.participantStates[p.name].line then
+    --             local next = i + 1
+    --             if next > #self.theme.participantList then
+    --                 next = 1
+    --             end
+    --             self.participantStates[p.name].line = self:generateParticipantLine(
+    --                 p.name,
+    --                 self.theme.participantList[next].name)
+    --         end
+    --     end
 
     self.mode = "explore"
 
@@ -93,12 +118,12 @@ function Presenter:rebuildLayout()
 end
 
 function Presenter:updateImageViewer()
+    local mediaFilename = self.presentation.submissions[self.currentSub].items[self.currentItem].path
     -- FIXME: This is a blocking operation, and is slow on large images. Fix it in the future to use
     -- threads to do the file load asynchronously
-    local mediaFilename = self.presentation.submissions[self.currentSub].items[self.currentItem].path
     self.imageViewer:setMedia(mediaFilename)
     self.imageViewer:zoomToFit()
-    if not self.presentedState[self.presentation.submissions[self.currentSub].recipient] then
+    if not self.participantStates[self.presentation.submissions[self.currentSub].recipient].image then
         self.imageViewer:hideMedia()
     else
         self.imageViewer:unhideMedia()
@@ -140,6 +165,42 @@ function Presenter:setSubmission(i)
 
     self.scroll = newScroll / (self.leftPanelRect.h - 10 - #self.presentation.participants * presenterFont:getHeight())
     self.scroll = math.max(0, math.min(1, self.scroll))
+end
+
+function Presenter:generateParticipantLine(sender, recipient)
+    print(sender, recipient)
+    local ln = {
+        sx = self.theme.spec.participants[sender].xPos,
+        sy = self.theme.spec.participants[sender].yPos,
+        rx = 0,
+        ry = 0
+    }
+
+    local brx = self.theme.spec.participants[recipient].xPos
+    local bry = self.theme.spec.participants[recipient].yPos
+
+    if self.theme.mode == "fill" then
+        ln.rx = brx
+        ln.ry = bry
+
+        return ln
+    end
+
+    local dist = nil
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            local rrx = (brx + dx * self.theme.main:getWidth())
+            local rry = (bry + dy * self.theme.main:getHeight())
+            local curDist = (ln.sx - rrx) * (ln.sx - rrx) + (ln.sy - rry) * (ln.sy - rry)
+            if dist == nil or dist > curDist then
+                ln.rx = rrx
+                ln.ry = rry
+                dist = curDist
+            end
+        end
+    end
+
+    return ln
 end
 
 function Presenter:mousemoved(x, y, dx, dy, istouch)
@@ -219,6 +280,13 @@ function Presenter:scrollItemPosition(i)
 end
 
 function Presenter:keypressed(key, scancode, isrepeat)
+    if scancode == "7" then
+        if self.mode == "explore" then
+            self.mode = "imageMain"
+        elseif self.mode == "imageMain" then
+            self.mode = "explore"
+        end
+    end
     if self.mode == "explore" then
         if scancode == "0" then
             self.bg:zoomToFit()
@@ -226,43 +294,44 @@ function Presenter:keypressed(key, scancode, isrepeat)
     end
     local rc = self.presentation.submissions[self.currentSub].recipient
     if key == "right" then
-        if not self.presentedState[rc] then
+        if not self.participantStates[rc] then
             self.imageViewer:unhideMedia()
-            self.presentedState[rc] = {
+            self.participantStates[rc] = {
                 image = true,
             }
         elseif
             self.currentItem == self.presentation:numberOfItems(self.currentSub)
-            and not self.presentedState[rc].recipient
+            and not self.participantStates[rc].recipient
         then
-            self.presentedState[rc].recipient = true
+            self.participantStates[rc].recipient = true
         elseif
             self.currentItem == self.presentation:numberOfItems(self.currentSub)
-            and not self.presentedState[rc].sender
+            and not self.participantStates[rc].sender
         then
-            self.presentedState[rc].sender = true
+            self.participantStates[rc].sender = true
         else
             self:next()
             self:updateImageViewer()
         end
     elseif key == "space" then
         self.imageViewer:unhideMedia()
-        if not self.presentedState[rc] then
-            self.presentedState[rc] = {
-                image = true,
-            }
-        elseif not self.presentedState[rc].recipient then
-            self.presentedState[rc].recipient = true
-        elseif not self.presentedState[rc].sender then
-            self.presentedState[rc].sender = true
+        if not self.participantStates[rc].image then
+            print("set image")
+            self.participantStates[rc].image = true
+        elseif not self.participantStates[rc].recipient then
+            print("set rc")
+            self.participantStates[rc].recipient = true
+        elseif not self.participantStates[rc].sender then
+            print("set send")
+            self.participantStates[rc].sender = true
         end
-    elseif scancode == "1" and self.presentedState[rc] then
-        self.presentedState[rc].recipient = true
-    elseif scancode == "2" and self.presentedState[rc] then
-        self.presentedState[rc].sender = true
-    elseif scancode == "3" and self.presentedState[rc] then
-        self.presentedState[rc].sender = true
-        self.presentedState[rc].recipient = true
+    elseif scancode == "1" and self.participantStates[rc] then
+        self.participantStates[rc].recipient = true
+    elseif scancode == "2" and self.participantStates[rc] then
+        self.participantStates[rc].sender = true
+    elseif scancode == "3" and self.participantStates[rc] then
+        self.participantStates[rc].sender = true
+        self.participantStates[rc].recipient = true
     elseif key == "left" then
         self:prev()
         self:updateImageViewer()
@@ -270,13 +339,13 @@ function Presenter:keypressed(key, scancode, isrepeat)
         self.imageViewer:zoomToFit()
     elseif key == "tab" then
         self.leftPanelVisible = not self.leftPanelVisible
-    elseif scancode == "a" and self.presentedState[rc] and self.presentedState[rc].recipient then
+    elseif scancode == "a" and self.participantStates[rc] and self.participantStates[rc].recipient then
         -- Jump to the recipient's gift
         local sub = self.presentation.submissions[self.currentSub]
         self:setSubmission(self.presentation:findSubIndexBySender(sub.recipient))
         self.currentItem = 1
         self:updateImageViewer()
-    elseif scancode == "d" and self.presentedState[rc] and self.presentedState[rc].sender then
+    elseif scancode == "d" and self.participantStates[rc] and self.participantStates[rc].sender then
         -- Jump to the sender's gift
         local sub = self.presentation.submissions[self.currentSub]
         self:setSubmission(self.presentation:findSubIndexByRecipient(sub.sender))
@@ -302,30 +371,35 @@ function Presenter:draw()
     end
 
     if self.mode == "explore" then
-        self.bg:draw()
-
         -- Draw theme circles
         love.graphics.setCanvas(self.bg.extCanvas)
         love.graphics.clear()
-        love.graphics.setLineWidth(self.theme.spec.radius / 10)
-        self.bg:doWrapped(function()
-            for i, p in ipairs(self.theme.participantList) do
-                love.graphics.setColor({ 0, 0, 0 })
-                love.graphics.circle("line", p.value.xPos, p.value.yPos, self.theme.spec.radius * 1.1)
-                love.graphics.setColor(self.theme:getColor(p.color))
-                love.graphics.circle("line", p.value.xPos, p.value.yPos, self.theme.spec.radius)
-            end
-        end)
+        self.bg:doWrapped(
+            function()
+                -- Draw participant bubbles
+                for i, p in ipairs(self.theme.participantList) do
+                    self:drawParticipantBubble(p)
+                end
+            end,
+            function()
+                -- Draw arrow
+                for i, p in ipairs(self.theme.participantList) do
+                    self:drawParticipantArrow(p)
+                end
+            end)
         love.graphics.setCanvas()
+        self.bg:draw()
     else
+        self.bg:draw()
         self.imageViewer:draw()
 
 
         -- Draw sender and recipient
         local rc = self.presentation.submissions[self.currentSub].recipient
-        if self.presentedState[rc] then
+        if self.participantStates[rc].image then
             local w, h = love.graphics.getDimensions()
-            if self.presentedState[rc].recipient then
+            print(self.participantStates[rc].recipient)
+            if self.participantStates[rc].recipient then
                 love.graphics.setColor(1, 1, 1)
                 love.graphics.setFont(senderFontA)
                 love.graphics.print("RECIPIENT", 50, h - 50 - senderFontB:getHeight() - senderFontA:getHeight())
@@ -337,7 +411,7 @@ function Presenter:draw()
                 love.graphics.setFont(senderFontB)
                 love.graphics.print(name, 50, h - 50 - senderFontB:getHeight())
             end
-            if self.presentedState[rc].sender then
+            if self.participantStates[rc].sender then
                 love.graphics.setColor(1, 1, 1)
                 love.graphics.setFont(senderFontA)
                 love.graphics.print(
@@ -359,6 +433,26 @@ function Presenter:draw()
     self.layout:draw()
 
     -- self.layout:drawDebugRects()
+end
+
+function Presenter:drawParticipantBubble(p)
+    love.graphics.setLineWidth(self.theme.spec.radius / 10)
+    love.graphics.setColor({ 0, 0, 0 })
+    love.graphics.circle("line", p.value.xPos, p.value.yPos, self.theme.spec.radius * 1.1)
+    love.graphics.setColor(self.theme:getColor(p.value.color))
+    love.graphics.circle("line", p.value.xPos, p.value.yPos, self.theme.spec.radius)
+end
+
+function Presenter:drawParticipantArrow(p)
+    local ps = self.participantStates[p.name]
+    if ps and ps.line then
+        love.graphics.setColor({ 0, 0, 0 })
+        love.graphics.setLineWidth(12)
+        love.graphics.line(ps.line.sx, ps.line.sy, ps.line.rx, ps.line.ry)
+        love.graphics.setLineWidth(10)
+        love.graphics.setColor(self.theme:getColor(p.value.color))
+        love.graphics.line(ps.line.sx, ps.line.sy, ps.line.rx, ps.line.ry)
+    end
 end
 
 function Presenter:drawLeftPanel(rect)
@@ -384,20 +478,20 @@ function Presenter:drawLeftPanel(rect)
         if sp and sp.fancyName ~= "" then
             name = self.theme.spec.participants[name].fancyName
         end
-        if not self.presentedState[rc] then
+        if not self.participantStates[rc] then
             love.graphics.setColor(0.5, 0.5, 0.5)
         else
             love.graphics.setColor(1, 1, 1)
         end
         love.graphics.print(name)
 
-        if self.presentedState[rc] and self.presentedState[rc].recipient then
+        if self.participantStates[rc].recipient then
             love.graphics.setColor(recvColor)
             love.graphics.circle("fill", rect.w - 40, (presenterFont:getHeight()) / 2, 10)
         end
 
         local thisPersonsSub = self.presentation:findSubBySender(rc)
-        if thisPersonsSub and self.presentedState[thisPersonsSub.recipient] and self.presentedState[thisPersonsSub.recipient].sender then
+        if thisPersonsSub and self.participantStates[thisPersonsSub.recipient] and self.participantStates[thisPersonsSub.recipient].sender then
             love.graphics.setColor(sentColor)
             love.graphics.circle("fill", rect.w - 60, (presenterFont:getHeight()) / 2, 10)
         end

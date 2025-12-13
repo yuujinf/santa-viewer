@@ -63,9 +63,6 @@ function Theme:loadTheme(name)
     local posData = love.filesystem.read(path .. "/" .. "positions.json")
     if posData then
         local positions = json.decode(posData)
-        for a, b in pairs(positions) do
-            print(a, b)
-        end
         for k, v in pairs(self.spec.participants) do
             v.xPos = positions[k].x
             v.yPos = positions[k].y

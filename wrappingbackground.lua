@@ -173,22 +173,27 @@ function WrappingBackground:setWrap(wrap)
     end
 end
 
-function WrappingBackground:doWrapped(f)
+function WrappingBackground:doWrapped(...)
+    local fs = { ... }
     if self.mode == "fill" then
-        f()
+        for _, f in ipairs(fs) do
+            f()
+        end
         return
     end
 
-    for dy = -1, 1 do
-        for dx = -1, 1 do
-            love.graphics.push()
-            love.graphics.translate(
-                dx * self.extCanvas:getWidth(),
-                dy * self.extCanvas:getHeight()
-            )
-            -- draw interior elements here
-            f()
-            love.graphics.pop()
+    for _, f in ipairs(fs) do
+        for dy = -1, 1 do
+            for dx = -1, 1 do
+                love.graphics.push()
+                love.graphics.translate(
+                    dx * self.extCanvas:getWidth(),
+                    dy * self.extCanvas:getHeight()
+                )
+                -- draw interior elements here
+                f()
+                love.graphics.pop()
+            end
         end
     end
 end
