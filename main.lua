@@ -1,5 +1,7 @@
 MAIN_FONT = "assets/ithaca-font/Ithaca-LVB75.ttf"
 
+print(love.graphics.getSystemLimits().texturesize)
+
 local Layout = require("lib.layout")
 local Scene = require("lib.scene")
 
@@ -8,7 +10,6 @@ local PresenterScene = require("presenterscene")
 local ThemeEditorScene = require("themeeditor")
 
 love.graphics.setDefaultFilter("nearest", "nearest")
-
 
 local state = {
     scene = nil,

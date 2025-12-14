@@ -11,7 +11,6 @@ local WB = require("wrappingbackground")
 
 local Presenter = {}
 
-print(MAIN_FONT)
 local presenterFont = love.graphics.newFont(MAIN_FONT, 32)
 local bubbleFont = love.graphics.newFont(MAIN_FONT, 32)
 
@@ -148,7 +147,7 @@ function Presenter:rebuildLayout()
             end)
             b:with(Layout.newItem {
                 sizing = {
-                    width = Layout.percentSizing(0.3),
+                    width = Layout.percentSizing(0.35),
                     height = "grow",
                 },
                 direction = "v",
@@ -157,7 +156,7 @@ function Presenter:rebuildLayout()
                     id = "rightTop",
                     sizing = {
                         width = "grow",
-                        height = Layout.percentSizing(0.125),
+                        height = Layout.percentSizing(0.18),
                     }
                 })
                 b:with(Layout.newItem {
@@ -171,7 +170,7 @@ function Presenter:rebuildLayout()
                     id = "rightBot",
                     sizing = {
                         width = "grow",
-                        height = Layout.percentSizing(0.125),
+                        height = Layout.percentSizing(0.18),
                     }
                 })
             end)
@@ -182,8 +181,8 @@ function Presenter:rebuildLayout()
     self.leftPanelRect = self.layout:getById("leftPanel").absRect
     self.imageSideRect = self.layout:getById("imageSideArea").absRect
     self.imageSideLeftRect = self.layout:getById("imageSideViewRect").absRect
-    self.imageSideLeftCX = self.imageSideLeftRect.x + self.imageSideLeftRect.w / 2
-    self.imageSideLeftCY = self.imageSideLeftRect.y + self.imageSideLeftRect.h / 2
+    self.imageSideLeftCX = self.imageSideLeftRect.x + math.floor(self.imageSideLeftRect.w / 2)
+    self.imageSideLeftCY = self.imageSideLeftRect.y + math.floor(self.imageSideLeftRect.h / 2)
 
     self.rightTop = self.layout:getById("rightTop").absRect
     self.rightBot = self.layout:getById("rightBot").absRect
@@ -537,7 +536,6 @@ function Presenter:keypressed(key, scancode, isrepeat)
         elseif key == "space" or key == "right" and self.mode == "explore" then
             self:setMode("image")
             for i, p in ipairs(self.presentation.submissions) do
-                print(p.recipient, p.sender)
                 if not self.participantStates[p.recipient].image then
                     self:setSubmission(i)
                     self.currentItem = 1
@@ -757,6 +755,10 @@ function Presenter:draw()
                 love.graphics.print(name,
                     self.rightTop.x + math.floor((self.rightTop.w - w2) / 2),
                     self.rightTop.y + senderFontA:getHeight())
+
+                self:drawPrevSantas(self.presentation.submissions[self.currentSub].recipient,
+                    self.rightTop.x + math.floor(self.rightTop.w / 2),
+                    self.rightTop.y + senderFontA:getHeight() + senderFontB:getHeight() + 10)
             end
 
             if self.participantStates[rc].sender then
@@ -775,12 +777,15 @@ function Presenter:draw()
                 love.graphics.setFont(senderFontA)
                 love.graphics.print("SENDER",
                     self.rightBot.x + math.floor((self.rightBot.w - w1) / 2),
-                    self.rightBot.y + self.rightBot.h - senderFontA:getHeight() - senderFontB:getHeight())
+                    self.rightBot.y)
 
                 love.graphics.setFont(senderFontB)
                 love.graphics.print(name,
                     self.rightBot.x + math.floor((self.rightBot.w - w2) / 2),
-                    self.rightBot.y + self.rightBot.h - senderFontB:getHeight())
+                    self.rightBot.y + senderFontA:getHeight())
+                self:drawPrevSantas(self.presentation.submissions[self.currentSub].sender,
+                    self.rightBot.x + math.floor(self.rightBot.w / 2),
+                    self.rightBot.y + senderFontA:getHeight() + senderFontB:getHeight() + 10)
             end
         end
     end

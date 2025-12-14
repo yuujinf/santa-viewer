@@ -90,8 +90,8 @@ function LayoutItem:rebuildLayout()
     self:growShrinkOnAxis(true)
     self:fitOnAxis(false)
     self:growShrinkOnAxis(false)
-    self:positionChildren(true)
     self:snapRects()
+    self:positionChildren(true)
 end
 
 function LayoutItem:print(indent)
