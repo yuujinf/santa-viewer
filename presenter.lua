@@ -1,5 +1,7 @@
+local smoothstep = require("lib.smoothstep")
 local Layout = require("lib.layout")
 local colorFromHex = require("lib.colorFromHex")
+local posfmod = require("lib.posfmod")
 
 local AABB = require("lib.aabb")
 local outline = require("lib.outline")
@@ -68,6 +70,8 @@ function Presenter:initialize()
     self.slideshowTimer = 0
 
     self.showAll = false
+
+    self.moveAnim = nil
 
     for _, p in ipairs(self.theme.participantList) do
         local ps = {
@@ -236,13 +240,14 @@ function Presenter:highlightPerson(p, center)
     local cx, cy = p.xPos, p.yPos
 
     if not center then
-        self.bg.offsetX, self.bg.offsetY =
+        self:moveBoardTo(
             -cx - cw / 2 + (self.imageSideLeftCX - sw / 2),
             -cy - ch / 2 + (self.imageSideLeftCY - sh / 2)
+        )
     else
-        self.bg.offsetX, self.bg.offsetY =
+        self:moveBoardTo(
             -cx - cw / 2,
-            -cy - ch / 2
+            -cy - ch / 2)
     end
 end
 
@@ -256,9 +261,46 @@ function Presenter:highlightPair(sender)
     local cx, cy =
         (ps.line.sx + ps.line.rx) / 2, (ps.line.sy + ps.line.ry) / 2
 
-    self.bg.offsetX, self.bg.offsetY =
+    self:moveBoardTo(
         -cx - cw / 2 + (self.imageSideLeftCX - sw / 2),
         -cy - ch / 2 + (self.imageSideLeftCY - sh / 2)
+    )
+end
+
+function Presenter:moveBoardTo(x, y)
+    local cx, cy = self.bg.offsetX, self.bg.offsetY
+    print(self.bg.canvas:getDimensions())
+    if self.moveAnim then
+        local t = smoothstep(self.moveAnim.t / self.moveAnim.duration)
+        cx, cy =
+            self.moveAnim.ax * (1 - t) + self.moveAnim.bx * t,
+            self.moveAnim.ay * (1 - t) + self.moveAnim.by * t
+    end
+    if self.bg.mode == "wrap" then
+        cx, cy = posfmod(cx, self.bg.canvas:getWidth()), posfmod(cy, self.bg.canvas:getHeight())
+        x, y = posfmod(x, self.bg.canvas:getWidth()), posfmod(y, self.bg.canvas:getHeight())
+    end
+    local bestDist, bx, by
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            local bbx, bby = x + dx * self.bg.canvas:getWidth(), y + dy * self.bg.canvas:getHeight()
+            local dist = (bbx - cx) * (bbx - cx) + (bby - cy) * (bby - cy)
+            print(dy, dx, cx, cy, bbx, bby, dist)
+            if bestDist == nil or bestDist > dist then
+                bestDist, bx, by = dist, bbx, bby
+            end
+        end
+    end
+    print(cx, cy, bx, by, bestDist)
+    self.moveAnim = {
+        ax = cx,
+        ay = cy,
+        bx = bx,
+        by = by,
+        t = 0,
+        duration = 0.25
+    }
+    -- self.bg.offsetX, self.bg.offsetY = x, y
 end
 
 function Presenter:updateCurrentHighlight()
@@ -623,6 +665,24 @@ function Presenter:update(dt)
         while self.slideshowTimer > SLIDESHOW_RATE do
             self.slideshowTimer = self.slideshowTimer - SLIDESHOW_RATE
             self:advance()
+        end
+    end
+
+    if self.moveAnim then
+        self.moveAnim.t = self.moveAnim.t + dt
+        if self.moveAnim.t >= self.moveAnim.duration then
+            if self.bg.mode == "wrap" then
+                self.bg.offsetX = math.fmod(self.bg.offsetX, self.bg.canvas:getWidth())
+                self.bg.offsetY = math.fmod(self.bg.offsetY, self.bg.canvas:getHeight())
+                if self.bg.offsetX < 0 then self.bg.offsetX = self.bg.offsetX + self.bg.canvas:getWidth() end
+                if self.bg.offsetY < 0 then self.bg.offsetY = self.bg.offsetY + self.bg.canvas:getHeight() end
+            end
+            self.moveAnim = nil
+        else
+            local t = smoothstep(self.moveAnim.t / self.moveAnim.duration)
+            self.bg.offsetX, self.bg.offsetY =
+                self.moveAnim.ax * (1 - t) + self.moveAnim.bx * t,
+                self.moveAnim.ay * (1 - t) + self.moveAnim.by * t
         end
     end
     self.imageViewer:update(dt)
