@@ -20,6 +20,8 @@ local senderFontB = love.graphics.newFont(MAIN_FONT, 64)
 local sentColor = colorFromHex("648fff")
 local recvColor = colorFromHex("dc267f")
 
+local SLIDESHOW_RATE = 1
+
 function Presenter:new(o)
     o = o or {}
     setmetatable(o, self)
@@ -61,6 +63,11 @@ function Presenter:initialize()
     self.participantStates = {}
     self.creditsList = {}
     self.creditsPos = 1
+
+    self.slideshowActive = false
+    self.slideshowTimer = 0
+
+    self.showAll = false
 
     for _, p in ipairs(self.theme.participantList) do
         local ps = {
@@ -515,6 +522,16 @@ function Presenter:keypressed(key, scancode, isrepeat)
     if scancode == "c" then
         self:setMode("credits")
     end
+    if not self.slideshowActive and scancode == "v" then
+        self:setMode("side")
+        self.slideshowActive = true
+        self.slideshowTimer = 0
+        return
+    end
+    if self.slideshowActive and scancode == "v" then
+        self.slideshowActive = false
+        return
+    end
 
     if self.mode == "credits" then
         if key == "right" then
@@ -531,6 +548,9 @@ function Presenter:keypressed(key, scancode, isrepeat)
         return
     end
     if self.mode ~= "image" then
+        if key == "lshift" then
+            self.showAll = not self.showAll
+        end
         if scancode == "0" then
             self.bg:zoomToFit()
         elseif key == "space" or key == "right" and self.mode == "explore" then
@@ -598,6 +618,13 @@ function Presenter:update(dt)
     --     self.bg.offsetX = math.fmod(self.bg.offsetX, self.bg.canvas:getWidth())
     --     self.bg.offsetY = math.fmod(self.bg.offsetY, self.bg.canvas:getHeight())
     -- end
+    if self.slideshowActive then
+        self.slideshowTimer = self.slideshowTimer + dt
+        while self.slideshowTimer > SLIDESHOW_RATE do
+            self.slideshowTimer = self.slideshowTimer - SLIDESHOW_RATE
+            self:advance()
+        end
+    end
     self.imageViewer:update(dt)
 end
 
@@ -615,19 +642,29 @@ function Presenter:draw()
         love.graphics.setColor({ 1, 1, 1 })
         love.graphics.setLineWidth(5)
         love.graphics.rectangle("line", 0, 0, love.graphics.getDimensions())
-        -- self.bg:doWrapped(
-        --     function()
-        --         -- Draw participant bubbles
-        --         for i, p in ipairs(self.theme.participantList) do
-        --             self:drawParticipantBubble(p.name)
-        --         end
-        --     end,
-        --     function()
-        --         -- Draw arrow
-        --         for i, p in ipairs(self.theme.participantList) do
-        --             self:drawParticipantArrow(p.name)
-        --         end
-        --     end)
+        if self.showAll then
+            for i, p in ipairs(self.theme.participantList) do
+                local ps = self.participantStates[p.name]
+                if ps.image and ps.recipient and ps.sender then
+                    local sender = self.presentation:findSubByRecipient(p.name).sender
+                    outline({ 0, 0, 0 }, 5, function()
+                        self.bg:doWrapped(
+                            function()
+                                -- Draw participant bubbles
+                                self:drawParticipantBubble(p.name)
+                            end,
+                            function()
+                                -- Draw participant bubbles
+                                self:drawParticipantBubble(sender)
+                            end,
+                            function()
+                                -- Draw arrow
+                                self:drawParticipantArrow(sender)
+                            end)
+                    end)
+                end
+            end
+        end
 
         -- When in side mode, draw the current submission's arrow if that
         -- information is known
@@ -862,8 +899,8 @@ function Presenter:drawParticipantArrow(p, color)
         local ndx, ndy = dx / D, dy / D
         local nnx, nny = ndy, -ndx
 
-        local p1x, p1y = ps.line.rx + 20 * (nnx - ndx), ps.line.ry + 20 * (nny - ndy)
-        local p2x, p2y = ps.line.rx + 20 * (-nnx - ndx), ps.line.ry + 20 * (-nny - ndy)
+        local p1x, p1y = ps.line.rx + 20 * (nnx / 2 - ndx), ps.line.ry + 20 * (nny / 2 - ndy)
+        local p2x, p2y = ps.line.rx + 20 * (-nnx / 2 - ndx), ps.line.ry + 20 * (-nny / 2 - ndy)
         love.graphics.line(ps.line.rx, ps.line.ry, p1x, p1y)
         love.graphics.line(ps.line.rx, ps.line.ry, p2x, p2y)
 
