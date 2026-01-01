@@ -3,3 +3,5 @@ dist/
 
 .tmux
 scripts/venv
+
+*.csv

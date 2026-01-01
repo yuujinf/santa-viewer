@@ -13,6 +13,8 @@ function WrappingBackground:initialize()
     self.image = self.image or love.graphics.newImage(self.filename)
     self.canvas = love.graphics.newCanvas(self.image:getDimensions())
     self.extCanvas = love.graphics.newCanvas(self.image:getDimensions())
+    self.extraCanvases = {}
+    self.canvasMap = {}
 
     self.image:setWrap("repeat", "repeat", "repeat")
     self.canvas:setWrap("repeat", "repeat", "repeat")
@@ -159,6 +161,14 @@ function WrappingBackground:draw()
     self.shader:send("tint", 1)
     self.shader:send("wrapIm", self.extCanvas)
     love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+
+    for _, cv in ipairs(self.extraCanvases) do
+        if cv.enabled then
+            self.shader:send("wrapIm", cv.canvas)
+            love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+        end
+    end
+
     love.graphics.setShader()
 end
 
@@ -199,6 +209,31 @@ function WrappingBackground:doWrapped(...)
             end
         end
     end
+end
+
+function WrappingBackground:newExtraCanvas(name, enabled)
+    local c = love.graphics.newCanvas(self.image:getDimensions())
+    c:setWrap(self.canvas:getWrap())
+    local cc = love.graphics.getCanvas()
+    love.graphics.setCanvas(c)
+    love.graphics.clear()
+    love.graphics.setCanvas(cc)
+    table.insert(self.extraCanvases, {
+        canvas = c,
+        enabled = enabled,
+    })
+    self.canvasMap[name] = #self.extraCanvases
+end
+
+function WrappingBackground:getCanvas(name)
+    local c = self.canvasMap[name]
+    if c then
+        return self.extraCanvases[c].canvas
+    end
+end
+
+function WrappingBackground:setEnabled(name, enabled)
+    self.extraCanvases[self.canvasMap[name]].enabled = enabled
 end
 
 return WrappingBackground

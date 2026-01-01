@@ -101,8 +101,6 @@ function Media:initialize()
 
     -- Extract extension from file
     local extension = string.match(self.filename, "%..+$")
-    print(self.filename)
-    print(extension)
     if extension == ".jpeg" or extension == ".png" or extension == ".jpg" then
         self.type = "image"
         self.data = love.graphics.newImage(self.filename)

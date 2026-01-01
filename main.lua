@@ -16,6 +16,7 @@ local state = {
 }
 
 function love.load()
+    -- love.window.setVSync(0)
     state.scene = Scene.newManager(Menu, {})
 
     state.scene:addHandler("toPresent", function(h, params)

@@ -1,4 +1,5 @@
 local Presentation = {}
+local rot13 = require("lib.rot13")
 
 function Presentation:new(o)
     o = o or {}
@@ -25,6 +26,7 @@ function Presentation:loadPresentation(pn)
 
     local directories = love.filesystem.getDirectoryItems(path)
     table.sort(directories)
+    local imcount = 1
     for i, f in ipairs(directories) do
         local sub = {}
         sub.recipient = string.gsub(f, "%d+-", "")
@@ -50,16 +52,21 @@ function Presentation:loadPresentation(pn)
                     table.insert(sub.items, {
                         path = path .. "/" .. f .. d .. "/" .. e
                     })
+                    print(imcount, i, sub.recipient, sub.sender)
+                    imcount = imcount + 1
                 end
             end
         end
 
-        print(string.format("%s > %s", sub.sender or "NIL", sub.recipient))
+        -- print(string.format("%s > %s", "NIL", rot13(sub.recipient)))
+        -- print(string.format("%s > %s", sub.sender or "NIL", sub.recipient))
         table.insert(self.submissions, sub)
         table.insert(self.participants, sub.recipient)
         self.sendMap[sub.sender] = i
         self.recvMap[sub.recipient] = i
     end
+
+    -- self:printMatchups()
 end
 
 function Presentation.load(projectName)
@@ -92,6 +99,53 @@ end
 
 function Presentation:findSubIndexByRecipient(recv)
     return self.recvMap[recv]
+end
+
+function Presentation:printCycles()
+    local visited = {}
+    for i, p in ipairs(self.participants) do
+        if visited[i] == nil then
+            print("!CYCLE!")
+            visited[i] = true
+            print(self.participants[i])
+
+            local head = self.sendMap[self.participants[i]]
+            while head ~= i do
+                if head == nil or visited[head] then break end
+                visited[head] = true
+                print(self.participants[head])
+                head = self.sendMap[self.participants[head]]
+            end
+            print("")
+        end
+    end
+end
+
+function Presentation:getCycles()
+    local visited = {}
+    local cycs = {}
+    for i, p in ipairs(self.participants) do
+        if visited[i] == nil then
+            visited[i] = true
+            local cyc = { self.participants[i] }
+            local head = self.sendMap[self.participants[i]]
+            while head ~= i do
+                if head == nil or visited[head] then break end
+                visited[head] = true
+                table.insert(cyc, self.participants[head])
+                head = self.sendMap[self.participants[head]]
+            end
+            table.insert(cycs, cyc)
+        end
+    end
+
+    return cycs
+end
+
+function Presentation:printMatchups()
+    for i, s in pairs(self.submissions) do
+        print(string.format("%d,%s,%s,%d", i, s.recipient, s.sender, #s.items))
+    end
 end
 
 return Presentation

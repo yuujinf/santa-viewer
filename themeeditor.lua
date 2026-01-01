@@ -171,9 +171,9 @@ function ThemeEditor:draw()
                 )
                 -- draw interior elements here
                 love.graphics.setColor({ 0, 0, 0 })
-                love.graphics.circle("line", ptc.xPos, ptc.yPos, 45)
+                love.graphics.circle("line", ptc.xPos, ptc.yPos, 100)
                 love.graphics.setColor(self.theme:getColor(ptc.color))
-                love.graphics.circle("line", ptc.xPos, ptc.yPos, 40)
+                love.graphics.circle("line", ptc.xPos, ptc.yPos, 90)
                 love.graphics.pop()
             end
         end

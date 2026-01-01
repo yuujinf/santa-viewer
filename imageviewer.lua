@@ -37,6 +37,10 @@ end
 function ImageViewer:setMedia(filename)
     self.media = Media:new({ filename = filename })
     self.mediaState = self.media:newMediaState()
+    local w, h = self:getMediaDimensions()
+    if w < 1920 and h < 1080 then
+        print(w, h)
+    end
 
     self.offsetX = 0
     self.offsetY = 0

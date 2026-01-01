@@ -5,6 +5,7 @@ local posfmod = require("lib.posfmod")
 
 local AABB = require("lib.aabb")
 local outline = require("lib.outline")
+local Portrait = require("portrait")
 
 local Presentation = require("presentation")
 local ImageViewer = require("imageviewer")
@@ -13,16 +14,54 @@ local WB = require("wrappingbackground")
 
 local Presenter = {}
 
-local presenterFont = love.graphics.newFont(MAIN_FONT, 32)
-local bubbleFont = love.graphics.newFont(MAIN_FONT, 32)
+local presenterFont = love.graphics.newFont(MAIN_FONT, 24)
+local bubbleFont = love.graphics.newFont(MAIN_FONT, 24)
 
-local senderFontA = love.graphics.newFont(MAIN_FONT, 64)
-local senderFontB = love.graphics.newFont(MAIN_FONT, 64)
+local senderFontA = love.graphics.newFont(MAIN_FONT, 48)
+local senderFontB = love.graphics.newFont(MAIN_FONT, 48)
 
 local sentColor = colorFromHex("648fff")
 local recvColor = colorFromHex("dc267f")
 
-local SLIDESHOW_RATE = 1
+local vignetteShader = love.graphics.newShader([[
+    const float M = distance(vec2(0.5,0.5),vec2(0,0));
+    vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords)
+    {
+        vec2 uv = screen_coords/love_ScreenSize.xy;
+        float d = distance(uv, vec2(0.5,0.5))/M;
+
+        return vec4(vec3(0.0), pow(d,5));
+    }
+]])
+
+-- main section starts: beat 80
+-- B section: beat 144
+-- slow breakdown (play animations here): 208-239
+-- anim should end at 272
+-- arrow animation: 288-352
+--
+-- 4 animations (gobb, shawk, brick, gremlin) will play for 8 bits each
+-- One animation (kirigamium) will play over 4 beats
+-- accounting for the extra beats added by the animations (36), all other images
+-- must be played within the remaining 208-36 = 156 beats
+--
+--
+-- maybe reduce the length of each animation to 4? means we are left with 172 beats
+-- which might be a little tight
+
+local music = love.sound.newSoundData("assets/super_treadmill.ogg")
+local musicSrc = love.audio.newSource(music)
+-- musicSrc:setVolume(0)
+musicSrc:setPitch(1.0)
+
+local musicBPM = 153
+local musicOffset = 0
+local lastBeat = musicOffset
+local currentTick = 0
+local tickLength = ((60 / musicBPM) / 2)
+local musicStart = 64
+
+local SLIDESHOW_RATE = (60 / musicBPM) / 4
 
 function Presenter:new(o)
     o = o or {}
@@ -60,24 +99,32 @@ function Presenter:initialize()
     self.currentItem = 1
 
     self.scroll = 0
-    self.leftPanelVisible = false
 
     self.participantStates = {}
     self.creditsList = {}
     self.creditsPos = 1
 
     self.slideshowActive = false
-    self.slideshowTimer = 0
+    self.arrowsActive = false
+    self.currentArrow = 0
 
     self.showAll = false
 
+    self.godmode = false
+    self.portrait = Portrait:new { image = self.theme.main }
+
+    -- love.audio.play(musicSrc)
+
     self.moveAnim = nil
+
+    self.bg:newExtraCanvas("cold")
+    self.bg:newExtraCanvas("hot", true)
 
     for _, p in ipairs(self.theme.participantList) do
         local ps = {
-            image = nil,
-            recipient = nil,
-            sender = nil,
+            image = true,
+            recipient = true,
+            sender = true,
 
         }
         self.participantStates[p.name] = ps
@@ -105,6 +152,15 @@ function Presenter:initialize()
         self.participantStates[s.sender].line = self:generateParticipantLine(s.sender, s.recipient)
     end
 
+    -- for i, s in ipairs(self.presentation.submissions) do
+    --     local ps = self.participantStates[s.sender]
+    --     local dx, dy = ps.line.rx - ps.line.sx, ps.line.ry - ps.line.sy
+    --     print(string.format("%d,%s,%s,%d",
+    --         i, s.recipient, s.sender,
+    --         math.floor(math.sqrt(dx * dx + dy * dy))
+    --     ))
+    -- end
+
     for i, p in ipairs(self.theme.participantList) do
         if not self.participantStates[p.name].line then
             local next = i + 1
@@ -117,6 +173,17 @@ function Presenter:initialize()
         end
     end
 
+    self.cycleParticipantList = {}
+    local cycs = self.presentation:getCycles()
+    for _, cyc in ipairs(cycs) do
+        for _, p in ipairs(cyc) do
+            table.insert(self.cycleParticipantList, p)
+        end
+    end
+
+    -- self:arrowsUpTo(113)
+    -- self:drawCycle("kenchicku")
+
     self.mode = "explore"
     self.prevMode = nil
 
@@ -124,6 +191,141 @@ function Presenter:initialize()
 
     self:rebuildLayout()
     self:updateImageViewer()
+
+    self.events = {
+        self:showParticipantEvent("yummygoods", 80),
+        "oedone",
+        "csabre",
+        "burningcore",
+        "jafa",
+        "thanzenn",
+        "misterm",
+        "ekusupanshon",
+        "kirigamium",
+        "jayofthedamned",
+        "gobbocks",
+        "butterblast",
+        "iceberg",
+        "daydada",
+        "dipsheet",
+        "takanoart",
+        "electrogremlin",
+        "safershawk",
+        "joecruely",
+        "anastimafilia",
+        "maniacalfork",
+        "spellsx",
+        "squishmeister",
+        "tenmazen",
+        "pivko",
+        "fof",
+        "sixes",
+        "nagatoast",
+        "nagatomunch",
+        "hitthat5050",
+        "juicyjuicy",
+        "thebreadguardian",
+        "brick",
+        "mrloading",
+        "orewapika",
+        "vlacksr",
+        "chubilewd",
+        "lambdaz",
+        "natto",
+        "rem",
+        "globuleart",
+        "meehow",
+        "snooptogg",
+        "hijinks",
+        "floopynoodles",
+        "rottonluck",
+        "squishyfishy",
+        "cielgoat",
+        "natsuumaki",
+        "usagirin",
+        "sauteedloin",
+        "bighammy",
+        "fefero",
+        "breadmuncha",
+        "mimeticflesh",
+        "belchwhore",
+        "daviel",
+        "evveses",
+        "veryfilthything",
+        "caravanofnoobs",
+        "53hank",
+        "feedtrick",
+        "buttersita",
+        "tdookus",
+        "nopercentmilk",
+        "princessofsmut",
+        "meatpedal",
+        "tomokotrash",
+        "buttybutter",
+        self:panParticipantEvent("fujishino", 4, "v"),
+        "foreigner",
+        "katsutacle",
+        "requinn",
+        "bludkus",
+        "seatbelt",
+        "keroochub",
+        "skeefs",
+        "beltbuster",
+        "alliend",
+        "kageyragey",
+        "alphavitus",
+        "hooliganfreak",
+        "toasty54",
+        "porfirik",
+        "vbone",
+        "misskatt",
+        "cjx4",
+        "shadboy1945",
+        "wingstair",
+        "ruzzung",
+        self:panParticipantEvent("imosoup", 4, "h"),
+        "takamoom",
+        "kumamomo",
+        "ramenwarwok",
+        "beetleskull",
+        "volpeartick",
+        "tortugon",
+        "waifudekai",
+        "nikoi",
+        "artisticlamppost",
+        "smorepie",
+        self:holdParticipantEvent("funkinthetrunk", 8, 208),
+        self:holdParticipantEvent("chompeek", 8),
+        self:holdParticipantEvent("crowbotx", 8),
+        self:holdParticipantEvent("bulumblebee", 8),
+        self:holdParticipantEvent("massgrave", 4),
+        "tsuyuki",
+        "spiritlander",
+        "radicalsquidward",
+        "polaris",
+        "poison",
+        "kenchicku",
+        "yuujinf",
+    }
+
+    for i, _ in ipairs(self.events) do
+        if type(self.events[i]) == "string" then
+            self.events[i] = self:showParticipantEvent(self.events[i])
+        end
+    end
+
+    for i, _ in ipairs(self.events) do
+        if self.events[i].startBeat == nil then
+            if i == 1 then error("Must have a start beat") end
+            self.events[i].startBeat = self.events[i - 1].startBeat + self.events[i - 1].length
+        end
+        if self.events[i].type == "showParticipant" or self.events[i].type == "holdParticipant" then
+            print(self.events[i].participant, self.events[i].startBeat,
+                self.events[i].length)
+        end
+    end
+
+    self.currentEvent = 1
 end
 
 function Presenter:rebuildLayout()
@@ -136,67 +338,139 @@ function Presenter:rebuildLayout()
             childGap = 10,
         }),
         function()
-            b:with(Layout.newItem {
-                id = "imageSideViewRect",
-                sizing = {
-                    width = "grow",
-                    height = "grow",
-                },
-            }, function()
+            if self.mode == "side" then
                 b:with(Layout.newItem {
-                    id = "leftPanel",
-                    sizing = {
-                        width = Layout.percentSizing(0.3),
-                        height = "grow",
-                    },
-                    drawer = function(l)
-                        if self.leftPanelVisible then
-                            self:drawLeftPanel(l.rect)
-                        end
-                    end,
-                })
-            end)
-            b:with(Layout.newItem {
-                sizing = {
-                    width = Layout.percentSizing(0.35),
-                    height = "grow",
-                },
-                direction = "v",
-            }, function()
-                b:with(Layout.newItem {
-                    id = "rightTop",
-                    sizing = {
-                        width = "grow",
-                        height = Layout.percentSizing(0.18),
-                    }
-                })
-                b:with(Layout.newItem {
-                    id = "imageSideArea",
+                    id = "imageSideViewRect",
                     sizing = {
                         width = "grow",
                         height = "grow",
                     },
-                })
+                }, function()
+                end)
                 b:with(Layout.newItem {
-                    id = "rightBot",
+                    sizing = {
+                        width = Layout.percentSizing(0.35),
+                        height = "grow",
+                    },
+                    direction = "v",
+                }, function()
+                    b:with(Layout.newItem {
+                        id = "rightTop",
+                        sizing = {
+                            width = "grow",
+                            height = Layout.percentSizing(0.18),
+                        }
+                    })
+                    b:with(Layout.newItem {
+                        id = "imageSideArea",
+                        sizing = {
+                            width = "grow",
+                            height = "grow",
+                        },
+                    })
+                    b:with(Layout.newItem {
+                        id = "rightBot",
+                        sizing = {
+                            width = "grow",
+                            height = Layout.percentSizing(0.18),
+                        }
+                    })
+                end)
+            elseif self.mode == "image" then
+                local curSub = self.presentation.submissions[self.currentSub]
+                b:with(Layout.newItem {
+                    id = "imageSideViewRect",
                     sizing = {
                         width = "grow",
-                        height = Layout.percentSizing(0.18),
-                    }
-                })
-            end)
+                        height = "grow",
+                    },
+                    childGap = 10,
+                }, function()
+                    b:with(Layout.newItem {
+                        id = "left",
+                        sizing = {
+                            width = Layout.percentSizing(0.2),
+                            height = "grow",
+                        },
+                        direction = "v",
+                        alignment = {
+                            h = "center",
+                            v = "begin",
+                        },
+                        padding = Layout.padding(10),
+                    }, function()
+                        b:with(Layout.newItem {
+                            backgroundColor = { 0, 0, 0 },
+                        }, function()
+                            b:with(Layout.newTextItem {
+                                font = senderFontA,
+                                content = "RECIPIENT",
+                                color = { 1, 1, 1 },
+                            })
+                        end)
+                        -- b:with(Layout.newTextItem {
+                        --     font = senderFontB,
+                        --     content = self.theme:getName(curSub.recipient),
+                        --     color = { 1, 1, 1 },
+                        -- })
+                        self:buildCreditsWindow(curSub.recipient, b)
+                    end)
+                    b:with(Layout.newItem {
+                        id = "center",
+                        sizing = {
+                            width = "grow",
+                            height = "grow",
+                        },
+                    })
+                    b:with(Layout.newItem {
+                        id = "right",
+                        sizing = {
+                            width = Layout.percentSizing(0.2),
+                            height = "grow",
+                        },
+                        direction = "v",
+                        alignment = {
+                            h = "center",
+                            v = "end",
+                        },
+                        padding = Layout.padding(10),
+                    }, function()
+                        self:buildCreditsWindow(curSub.sender, b)
+                        b:with(Layout.newItem {
+                            backgroundColor = { 0, 0, 0 },
+                        }, function()
+                            b:with(Layout.newTextItem {
+                                font = senderFontA,
+                                content = "SENDER",
+                                color = { 1, 1, 1 },
+                            })
+                        end)
+                        -- b:with(Layout.newTextItem {
+                        --     font = senderFontB,
+                        --     content = self.theme:getName(curSub.sender),
+                        --     color = { 1, 1, 1 },
+                        -- })
+                    end)
+                end)
+            end
         end
     )
 
     self.layout:rebuildLayout()
-    self.leftPanelRect = self.layout:getById("leftPanel").absRect
-    self.imageSideRect = self.layout:getById("imageSideArea").absRect
-    self.imageSideLeftRect = self.layout:getById("imageSideViewRect").absRect
-    self.imageSideLeftCX = self.imageSideLeftRect.x + math.floor(self.imageSideLeftRect.w / 2)
-    self.imageSideLeftCY = self.imageSideLeftRect.y + math.floor(self.imageSideLeftRect.h / 2)
 
-    self.rightTop = self.layout:getById("rightTop").absRect
-    self.rightBot = self.layout:getById("rightBot").absRect
+    if self.mode == "side" then
+        self.imageSideRect = self.layout:getById("imageSideArea").absRect
+        self.imageSideLeftRect = self.layout:getById("imageSideViewRect").absRect
+        self.imageSideLeftCX = self.imageSideLeftRect.x + math.floor(self.imageSideLeftRect.w / 2)
+        self.imageSideLeftCY = self.imageSideLeftRect.y + math.floor(self.imageSideLeftRect.h / 2)
+
+        self.rightTop = self.layout:getById("rightTop").absRect
+        self.rightBot = self.layout:getById("rightBot").absRect
+    elseif self.mode == "image" then
+        self.centerRect = self.layout:getById("center").absRect
+        self.leftRect = self.layout:getById("left").absRect
+        self.rightRect = self.layout:getById("right").absRect
+    end
 end
 
 function Presenter:setMode(mode)
@@ -205,14 +479,19 @@ function Presenter:setMode(mode)
     if self.mode == "image" then
         self.imageViewer:zoomToFit()
     elseif self.mode == "side" then
-        self:moveMediaToSide()
-        self:updateCurrentHighlight()
     elseif self.mode == "credits" then
         self.creditsPos = 1
         self:highlightPerson(self.creditsList[self.creditsPos], true)
+        self.creditsLayout = self:buildCreditsWindow(self.creditsList[self.creditsPos])
     end
 
     self:rebuildLayout()
+    if self.mode == "side" then
+        self:moveMediaToSide()
+        self:updateCurrentHighlight()
+    elseif self.mode == "image" then
+        self:moveMediaToCenter()
+    end
 end
 
 function Presenter:toggleSide()
@@ -228,6 +507,66 @@ function Presenter:moveMediaToSide()
     self.imageViewer:moveToSide(AABB:new(
         self.imageSideRect.x + 20, self.imageSideRect.y + 20,
         self.imageSideRect.w - 40, self.imageSideRect.h - 40))
+end
+
+function Presenter:moveMediaToCenter()
+    local aw = 40
+    self.imageViewer:moveToSide(AABB:new(
+        self.centerRect.x - aw / 2, self.centerRect.y + 20,
+        self.centerRect.w + aw, self.centerRect.h - 40))
+end
+
+function Presenter:arrowsUpTo(n)
+    local cc = love.graphics.getCanvas()
+    love.graphics.setCanvas(self.bg:getCanvas("cold"))
+    love.graphics.clear()
+    for i = 1, n do
+        local sub = self.presentation.submissions[i]
+        outline({ 0, 0, 0 }, 5, function()
+            self.bg:doWrapped(
+                function()
+                    -- Draw participant bubbles
+                    self:drawParticipantBubble(sub.recipient)
+                end,
+                function()
+                    -- Draw participant bubbles
+                    self:drawParticipantBubble(sub.sender)
+                end,
+                function()
+                    -- Draw arrow
+                    self:drawParticipantArrow(sub.sender)
+                end)
+        end)
+    end
+    love.graphics.setCanvas(cc)
+end
+
+function Presenter:drawCycle(start)
+    local cc = love.graphics.getCanvas()
+    love.graphics.setCanvas(self.bg:getCanvas("cold"))
+    love.graphics.clear()
+    local curSub = self.presentation:findSubBySender(start)
+    local dirty = false
+    while not (curSub.sender == start and dirty) do
+        outline({ 0, 0, 0 }, 5, function()
+            self.bg:doWrapped(
+                function()
+                    -- Draw participant bubbles
+                    self:drawParticipantBubble(curSub.recipient)
+                end,
+                function()
+                    -- Draw participant bubbles
+                    self:drawParticipantBubble(curSub.sender)
+                end,
+                function()
+                    -- Draw arrow
+                    self:drawParticipantArrow(curSub.sender)
+                end)
+        end)
+        curSub = self.presentation:findSubBySender(curSub.recipient)
+        dirty = true
+    end
+    love.graphics.setCanvas(cc)
 end
 
 function Presenter:highlightPerson(p, center)
@@ -269,7 +608,6 @@ end
 
 function Presenter:moveBoardTo(x, y)
     local cx, cy = self.bg.offsetX, self.bg.offsetY
-    print(self.bg.canvas:getDimensions())
     if self.moveAnim then
         local t = smoothstep(self.moveAnim.t / self.moveAnim.duration)
         cx, cy =
@@ -285,21 +623,20 @@ function Presenter:moveBoardTo(x, y)
         for dx = -1, 1 do
             local bbx, bby = x + dx * self.bg.canvas:getWidth(), y + dy * self.bg.canvas:getHeight()
             local dist = (bbx - cx) * (bbx - cx) + (bby - cy) * (bby - cy)
-            print(dy, dx, cx, cy, bbx, bby, dist)
             if bestDist == nil or bestDist > dist then
                 bestDist, bx, by = dist, bbx, bby
             end
         end
     end
-    print(cx, cy, bx, by, bestDist)
     self.moveAnim = {
         ax = cx,
         ay = cy,
         bx = bx,
         by = by,
         t = 0,
-        duration = 0.25
+        duration = tickLength / (musicSrc:getPitch() * 2)
     }
+    local cw, ch = self.theme.main:getDimensions()
     -- self.bg.offsetX, self.bg.offsetY = x, y
 end
 
@@ -325,7 +662,8 @@ function Presenter:updateImageViewer()
     if self.mode == "side" then
         self:moveMediaToSide()
     elseif self.mode == "image" then
-        self.imageViewer:zoomToFit()
+        -- self.imageViewer:zoomToFit()
+        self:moveMediaToCenter()
     end
     if not self.participantStates[self.presentation.submissions[self.currentSub].recipient].image then
         self.imageViewer:hideMedia()
@@ -374,17 +712,18 @@ function Presenter:prev()
     if s < 1 then
         s = self.presentation:numberOfSubmissions()
     end
+    local rc = self.presentation.submissions[s].recipient
+    local ps = self.participantStates[rc]
+    if not ps.image or not ps.recipient or not ps.sender then
+        self.currentItem = self.currentItem + 1
+        return
+    end
     self:setSubmission(s)
     self.currentItem = self.presentation:numberOfItems(self.currentSub)
 end
 
 function Presenter:setSubmission(i)
     self.currentSub = i
-    local newScroll = (self.leftPanelRect.h - presenterFont:getHeight()) / 2
-        - presenterFont:getHeight() * (self.currentSub - 1)
-
-    self.scroll = newScroll / (self.leftPanelRect.h - 10 - #self.presentation.participants * presenterFont:getHeight())
-    self.scroll = math.max(0, math.min(1, self.scroll))
 end
 
 function Presenter:generateParticipantLine(sender, recipient)
@@ -430,10 +769,10 @@ function Presenter:advance()
     elseif
         self.currentItem == self.presentation:numberOfItems(self.currentSub)
     then
-        if self.mode ~= "side" then
-            self:setMode("side")
-            return
-        end
+        -- if self.mode ~= "side" then
+        --     self:setMode("side")
+        --     return
+        -- end
         if
             not self.participantStates[rc].recipient
         then
@@ -443,13 +782,13 @@ function Presenter:advance()
         then
             self.participantStates[rc].sender = true
         else
-            self:setMode("image")
+            -- self:setMode("image")
             self:next()
             self:updateImageViewer()
-            local rc = self.presentation.submissions[self.currentSub].recipient
-            if self.participantStates[rc].image and self.participantStates[rc].sender and self.participantStates[rc].recipient then
-                self:setMode("side")
-            end
+            -- local rc = self.presentation.submissions[self.currentSub].recipient
+            -- if self.participantStates[rc].image and self.participantStates[rc].sender and self.participantStates[rc].recipient then
+            --     self:setMode("side")
+            -- end
         end
     else
         self:next()
@@ -459,6 +798,93 @@ function Presenter:advance()
     if self.mode == "side" then
         self:updateCurrentHighlight()
     end
+
+    self:rebuildLayout()
+end
+
+function Presenter:showParticipantEvent(recipient, startBeat)
+    local sb = self.presentation:findSubByRecipient(recipient)
+    return {
+        type = "showParticipant",
+        participant = recipient,
+        startBeat = startBeat,
+        length = #sb.items,
+        onBeat = function(s, beat)
+            if beat == s.startBeat then
+                print("jumping to ", recipient, beat, s.startBeat)
+                self:setSubmission(self.presentation:findSubIndexByRecipient(recipient))
+                self.currentItem = 1
+                self:updateImageViewer()
+                self:moveMediaToCenter()
+                self:rebuildLayout()
+            else
+                print("not jumping", beat, s.startBeat)
+                self:advance()
+                self:rebuildLayout()
+            end
+        end
+    }
+end
+
+function Presenter:holdParticipantEvent(recipient, length, startBeat)
+    local sb = self.presentation:findSubByRecipient(recipient)
+    return {
+        type = "holdParticipant",
+        participant = recipient,
+        startBeat = startBeat,
+        length = length,
+        onBeat = function(s, beat)
+            if beat == s.startBeat then
+                print("jumping to ", recipient, beat, s.startBeat)
+                self:setSubmission(self.presentation:findSubIndexByRecipient(recipient))
+                self.currentItem = 1
+                self:updateImageViewer()
+                self:moveMediaToCenter()
+                self:rebuildLayout()
+            end
+        end
+    }
+end
+
+function Presenter:panParticipantEvent(recipient, length, axis, startBeat)
+    local sb = self.presentation:findSubByRecipient(recipient)
+    return {
+        type = "panParticipant",
+        participant = recipient,
+        startBeat = startBeat,
+        length = length,
+        axis = axis,
+        onBeat = function(s, beat)
+            if beat == s.startBeat then
+                print("jumping to ", recipient, beat, s.startBeat)
+                self:setSubmission(self.presentation:findSubIndexByRecipient(recipient))
+                self.currentItem = 1
+                self:updateImageViewer()
+
+                local sw, sh = love.graphics.getDimensions()
+
+                local aw = 40
+                local rc = AABB:new(
+                    self.centerRect.x - aw / 2, self.centerRect.y + 20,
+                    self.centerRect.w + aw, self.centerRect.h - 40)
+
+                local cx = math.floor(rc.x + rc.w / 2)
+                local cy = math.floor(rc.y + rc.h / 2)
+                self.imageViewer.offsetX = rc.x - math.floor((sw - rc.w) / 2)
+                self.imageViewer.offsetY = rc.y - math.floor((sh - rc.h) / 2)
+
+                if s.axis == "h" then
+                    self.imageViewer.scaleFactor = rc.h / self.imageViewer:getMediaHeight()
+                else
+                    self.imageViewer.scaleFactor = rc.w / self.imageViewer:getMediaWidth()
+                end
+
+                self:rebuildLayout()
+            end
+        end,
+        update = function(s, dt)
+        end,
+    }
 end
 
 function Presenter:mousemoved(x, y, dx, dy, istouch)
@@ -470,23 +896,6 @@ function Presenter:mousemoved(x, y, dx, dy, istouch)
     end
 
     self.imageViewer:mousemoved(x, y, dx, dy, istouch)
-
-    if self.leftPanelVisible then
-        local rx, ry =
-            x - (self.leftPanelRect.x + 5),
-            y
-            - (self.leftPanelRect.y + 5)
-            - (
-                self.scroll
-                * (self.leftPanelRect.h - 10 - #self.presentation.participants * presenterFont:getHeight())
-            )
-
-        if rx >= 0 and rx <= self.leftPanelRect.w then
-            self.hover = math.floor(ry / presenterFont:getHeight()) + 1
-        else
-            self.hover = nil
-        end
-    end
 end
 
 function Presenter:mousepressed(x, y, button, istouch, presses)
@@ -507,12 +916,6 @@ function Presenter:mousepressed(x, y, button, istouch, presses)
         end
         return
     end
-    if self.hover and self.leftPanelVisible then
-        self:setSubmission(self.hover)
-        self.currentItem = 1
-
-        self:updateImageViewer()
-    end
     self.imageViewer:mousepressed(x, y, button, istouch, presses)
 end
 
@@ -529,18 +932,7 @@ function Presenter:wheelmoved(dx, dy)
         self.bg:wheelmoved(dx, dy)
         return
     end
-    if not self.leftPanelRect:contains({ love.mouse.getPosition() }) or dy == 0 then
-        self.imageViewer:wheelmoved(dx, dy)
-        return
-    end
-
     self.scroll = math.max(0, math.min(1, self.scroll + -0.05 * dy))
-end
-
-function Presenter:scrollItemPosition(i)
-    local y = self.scroll * (self.leftPanelRect.h - 10 - #self.presentation.participants * presenterFont:getHeight())
-    y = y + (i - 1) * presenterFont:getHeight()
-    return y
 end
 
 function Presenter:keypressed(key, scancode, isrepeat)
@@ -564,8 +956,23 @@ function Presenter:keypressed(key, scancode, isrepeat)
     if scancode == "c" then
         self:setMode("credits")
     end
+    if scancode == "j" then
+        if not self.godmode then
+            self.godmode = true
+            currentTick = musicStart * 2
+            musicSrc:seek(tickLength * 2 * musicStart)
+            lastBeat = musicOffset + tickLength * 2 * musicStart
+            love.audio.play(musicSrc)
+        else
+            self.godmode = false
+            love.audio.stop(musicSrc)
+        end
+    end
+    if scancode == "k" then
+        self.arrowsActive = true
+        self.currentArrow = 0
+    end
     if not self.slideshowActive and scancode == "v" then
-        self:setMode("side")
         self.slideshowActive = true
         self.slideshowTimer = 0
         return
@@ -583,15 +990,18 @@ function Presenter:keypressed(key, scancode, isrepeat)
             end
             self.creditsPos = self.creditsPos + 1
             self:highlightPerson(self.creditsList[self.creditsPos], true)
-        else
+            self.creditsLayout = self:buildCreditsWindow(self.creditsList[self.creditsPos])
+        elseif key == "left" then
             self.creditsPos = math.max(self.creditsPos - 1, 1)
             self:highlightPerson(self.creditsList[self.creditsPos], true)
+            self.creditsLayout = self:buildCreditsWindow(self.creditsList[self.creditsPos])
         end
         return
     end
     if self.mode ~= "image" then
         if key == "lshift" then
             self.showAll = not self.showAll
+            self.bg:setEnabled("cold", self.showAll)
         end
         if scancode == "0" then
             self.bg:zoomToFit()
@@ -635,8 +1045,6 @@ function Presenter:keypressed(key, scancode, isrepeat)
         self:updateImageViewer()
     elseif scancode == "0" then
         self.imageViewer:zoomToFit()
-    elseif key == "tab" then
-        self.leftPanelVisible = not self.leftPanelVisible
     elseif scancode == "a" and self.participantStates[rc] and self.participantStates[rc].recipient then
         -- Jump to the recipient's gift
         local sub = self.presentation.submissions[self.currentSub]
@@ -653,6 +1061,67 @@ function Presenter:keypressed(key, scancode, isrepeat)
 end
 
 function Presenter:update(dt)
+    if self.godmode and self.currentEvent <= #self.events then
+        while musicSrc:tell() > lastBeat + tickLength do
+            currentTick = currentTick + 1
+            lastBeat = lastBeat + tickLength
+
+            if currentTick % 2 == 0 then
+                local beat = math.floor(currentTick / 2)
+                print("beat", beat)
+
+                local ev = self.events[self.currentEvent]
+                if beat < ev.startBeat then goto continue end
+                while beat >= ev.startBeat + ev.length do
+                    self.currentEvent = self.currentEvent + 1
+                    if self.currentEvent > #self.events then goto continue end
+                    ev = self.events[self.currentEvent]
+                end
+
+                if beat < ev.startBeat then goto continue end
+                -- print(ev.participant, ev.startBeat, ev.length)
+                ev:onBeat(beat)
+            end
+
+            -- local arrowD = currentTick - 2 * 288
+            -- if self.arrowsActive and arrowD >= 0 and arrowD <= 112 then
+            --     self.currentArrow = self.currentArrow + 1
+            --     local sub = self.presentation:findSubByRecipient(self.cycleParticipantList[self.currentArrow])
+            --     local cc = love.graphics.getCanvas()
+            --     love.graphics.setCanvas(self.bg:getCanvas("cold"))
+            --     outline({ 0, 0, 0 }, 5, function()
+            --         self.bg:doWrapped(
+            --             function()
+            --                 -- Draw participant bubbles
+            --                 self:drawParticipantBubble(sub.recipient)
+            --             end,
+            --             function()
+            --                 -- Draw participant bubbles
+            --                 self:drawParticipantBubble(sub.sender)
+            --             end,
+            --             function()
+            --                 -- Draw arrow
+            --                 self:drawParticipantArrow(sub.sender)
+            --             end)
+            --     end)
+            --     print("arrow", self.currentArrow)
+
+            --     love.graphics.setCanvas(cc)
+
+
+            --     self:highlightPerson(sub.recipient, true)
+            -- end
+        end
+
+        self.bg.offsetX = posfmod(self.bg.offsetX - 96 * dt, self.bg.canvas:getWidth())
+        self.bg.offsetY = posfmod(self.bg.offsetY + 48 * dt, self.bg.canvas:getHeight())
+        ::continue::
+    end
+    -- while musicSrc:tell() > lastBeat + 60 / musicBPM do
+    --     self:next()
+    --     self:updateImageViewer()
+    --     lastBeat = lastBeat + 60 / musicBPM
+    -- end
     -- if self.theme.spec.bgMode ~= "fill" then
     --     self.bg.offsetX = self.bg.offsetX - 48 * dt
     --     self.bg.offsetY = self.bg.offsetY + 24 * dt
@@ -660,22 +1129,21 @@ function Presenter:update(dt)
     --     self.bg.offsetX = math.fmod(self.bg.offsetX, self.bg.canvas:getWidth())
     --     self.bg.offsetY = math.fmod(self.bg.offsetY, self.bg.canvas:getHeight())
     -- end
-    if self.slideshowActive then
-        self.slideshowTimer = self.slideshowTimer + dt
-        while self.slideshowTimer > SLIDESHOW_RATE do
-            self.slideshowTimer = self.slideshowTimer - SLIDESHOW_RATE
-            self:advance()
-        end
-    end
+    -- if self.slideshowActive then
+    --     self.slideshowTimer = self.slideshowTimer + dt
+    --     while self.slideshowTimer > SLIDESHOW_RATE do
+    --         self.slideshowTimer = self.slideshowTimer - SLIDESHOW_RATE
+    --         self:advance()
+    --     end
+    -- end
 
     if self.moveAnim then
         self.moveAnim.t = self.moveAnim.t + dt
+        print(self.moveAnim.t / self.moveAnim.duration)
         if self.moveAnim.t >= self.moveAnim.duration then
             if self.bg.mode == "wrap" then
-                self.bg.offsetX = math.fmod(self.bg.offsetX, self.bg.canvas:getWidth())
-                self.bg.offsetY = math.fmod(self.bg.offsetY, self.bg.canvas:getHeight())
-                if self.bg.offsetX < 0 then self.bg.offsetX = self.bg.offsetX + self.bg.canvas:getWidth() end
-                if self.bg.offsetY < 0 then self.bg.offsetY = self.bg.offsetY + self.bg.canvas:getHeight() end
+                self.bg.offsetX = posfmod(self.moveAnim.bx, self.bg.canvas:getWidth())
+                self.bg.offsetY = posfmod(self.moveAnim.by, self.bg.canvas:getHeight())
             end
             self.moveAnim = nil
         else
@@ -692,40 +1160,13 @@ function Presenter:draw()
     if self.theme.spec.bgMode == "fill" then
         self.bgBack:draw()
     end
-    love.graphics.setCanvas(self.bg.extCanvas)
+    love.graphics.setCanvas(self.bg:getCanvas("hot"))
     love.graphics.clear()
     love.graphics.setCanvas()
 
     if self.mode ~= "image" then
         -- Draw theme circles
-        love.graphics.setCanvas(self.bg.extCanvas)
-        love.graphics.setColor({ 1, 1, 1 })
-        love.graphics.setLineWidth(5)
-        love.graphics.rectangle("line", 0, 0, love.graphics.getDimensions())
-        if self.showAll then
-            for i, p in ipairs(self.theme.participantList) do
-                local ps = self.participantStates[p.name]
-                if ps.image and ps.recipient and ps.sender then
-                    local sender = self.presentation:findSubByRecipient(p.name).sender
-                    outline({ 0, 0, 0 }, 5, function()
-                        self.bg:doWrapped(
-                            function()
-                                -- Draw participant bubbles
-                                self:drawParticipantBubble(p.name)
-                            end,
-                            function()
-                                -- Draw participant bubbles
-                                self:drawParticipantBubble(sender)
-                            end,
-                            function()
-                                -- Draw arrow
-                                self:drawParticipantArrow(sender)
-                            end)
-                    end)
-                end
-            end
-        end
-
+        love.graphics.setCanvas(self.bg:getCanvas("hot"))
         -- When in side mode, draw the current submission's arrow if that
         -- information is known
         if self.mode == "side" then
@@ -760,22 +1201,48 @@ function Presenter:draw()
             local name = self.theme:getName(currentP)
             local w = 500
             self.bg:doWrapped(function()
-                love.graphics.setColor(0, 0, 0)
-                love.graphics.rectangle("fill",
-                    pd.xPos - w / 2,
-                    pd.yPos + 100,
-                    w,
-                    100
+                love.graphics.push()
+                love.graphics.translate(
+                    pd.xPos - math.floor(self.creditsLayout.absRect.w / 2),
+                    pd.yPos + 100
                 )
+                self.creditsLayout:draw()
+                love.graphics.pop()
+                -- love.graphics.setColor(0, 0, 0)
+                -- love.graphics.rectangle("fill",
+                --     pd.xPos - w / 2,
+                --     pd.yPos + 100,
+                --     w,
+                --     100
+                -- )
 
-                love.graphics.setColor(1, 1, 1)
-                love.graphics.setFont(senderFontA)
-                love.graphics.print(name, pd.xPos - senderFontA:getWidth(name) / 2, pd.yPos + 100)
-                self:drawPrevSantas(currentP, pd.xPos, pd.yPos + 100 + senderFontA:getHeight())
+                -- love.graphics.setColor(1, 1, 1)
+                -- love.graphics.setFont(senderFontA)
+                -- love.graphics.print(name, pd.xPos - senderFontA:getWidth(name) / 2, pd.yPos + 100)
+                -- self:drawPrevSantas(currentP, pd.xPos, pd.yPos + 100 + senderFontA:getHeight())
             end)
         end
 
-        if self.mode ~= "credits" and self.hoverParticipant then
+        if self.godmode and currentTick >= 2 * 288 and currentTick < 2 * 288 + 113 then
+            local sub = self.presentation:findSubByRecipient(self.cycleParticipantList[self.currentArrow])
+            outline({ 0, 0, 0 }, 5, function()
+                self.bg:doWrapped(
+                    function()
+                        -- Draw participant bubbles
+                        self:drawParticipantBubble(sub.recipient, { 1, 1, 1 })
+                    end,
+                    function()
+                        -- Draw participant bubbles
+                        self:drawParticipantBubble(sub.sender, { 1, 1, 1 })
+                    end,
+                    function()
+                        -- Draw arrow
+                        self:drawParticipantArrow(sub.sender, { 1, 1, 1 })
+                    end)
+            end)
+        end
+
+        if self.mode ~= "credits" and not self.godmode and self.hoverParticipant then
             outline({ 0, 0, 0 }, 5, function()
                 self.bg:doWrapped(function()
                     self:drawParticipantBubble(self.hoverParticipant.name)
@@ -814,6 +1281,10 @@ function Presenter:draw()
         love.graphics.setCanvas()
 
         self.bg:draw()
+        love.graphics.setShader(vignetteShader)
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+        love.graphics.setShader()
 
         if self.mode == "side" then
             self.imageViewer:draw()
@@ -825,11 +1296,55 @@ function Presenter:draw()
             self.bg:setTint(0)
         end
         self.bg:draw()
+        love.graphics.setShader(vignetteShader)
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+        love.graphics.setShader()
 
-        self.imageViewer:draw()
+        if self.godmode and self.currentEvent <= #self.events then
+            love.graphics.push()
+            local ev = self.events[self.currentEvent]
+            if ev.type == "panParticipant" then
+                local a = tickLength * 2 * ev.startBeat + 0.07
+                local b = tickLength * 2 * (ev.startBeat + ev.length)
+                local t = smoothstep((musicSrc:tell() - a) / (b - a))
+
+
+                if ev.axis == "h" then
+                    local aw = 40
+                    local cw = self.centerRect.w + aw
+                    local rw = self.imageViewer:getMediaWidth() * self.imageViewer.scaleFactor
+                    love.graphics.translate((rw - cw) * (0.5 - t), 0)
+                else
+                    local ch = self.centerRect.h - 40
+                    local rh = self.imageViewer:getMediaHeight() * self.imageViewer.scaleFactor
+                    love.graphics.translate(0, (rh - ch) * (0.5 - t))
+                end
+            end
+            self.imageViewer:draw()
+            love.graphics.pop()
+        else
+            self.imageViewer:draw()
+        end
+
+        do
+            local sb = self.presentation.submissions[self.currentSub]
+            local sd, rc = self.theme.spec.participants[sb.sender], self.theme.spec.participants[sb.recipient]
+            self.portrait:draw(
+                math.floor(self.leftRect.x + self.leftRect.w / 2),
+                math.floor(self.leftRect.y + self.leftRect.h / 2),
+                rc.xPos, rc.yPos, 120
+            )
+
+            self.portrait:draw(
+                math.floor(self.rightRect.x + self.rightRect.w / 2),
+                math.floor(self.rightRect.y + self.rightRect.h / 2),
+                sd.xPos, sd.yPos, 120
+            )
+        end
     end
 
-    if self.mode ~= "explore" then
+    if self.mode == "side" then
         -- Draw sender and recipient
         local rc = self.presentation.submissions[self.currentSub].recipient
         if self.participantStates[rc].image then
@@ -887,6 +1402,7 @@ function Presenter:draw()
         end
     end
     self.layout:draw()
+
 
     -- self.layout:drawDebugRects()
 end
@@ -946,6 +1462,48 @@ function Presenter:drawPrevSantas(p, x, y)
     end
 end
 
+function Presenter:buildCreditsWindow(p, b)
+    local sp = self.theme.spec.participants[p]
+    b = b or Layout.newBuilder()
+    local w = b:with(Layout.newItem {
+        direction = "v",
+        padding = Layout.padding(10),
+        childGap = 5,
+        backgroundColor = { 0, 0, 0 },
+        alignment = {
+            h = "center",
+            v = "center",
+        }
+    }, function()
+        b:with(Layout.newTextItem {
+            font = senderFontA,
+            content = sp.fancyName,
+            color = { 1, 1, 1 },
+        })
+        b:with(Layout.newItem {
+            sizing = {
+                width = Layout.fitSizing(300),
+                height = Layout.fixedSizing(50),
+            },
+            drawer = function(l)
+                self:drawPrevSantas(p, math.floor(l.rect.w / 2), 0)
+            end
+        })
+
+        for k, v in pairs(sp.socials) do
+            if v ~= "" then
+                b:with(Layout.newTextItem {
+                    font = bubbleFont,
+                    content = string.format("%s: %s", k, v),
+                    color = { 1, 1, 1 },
+                })
+            end
+        end
+    end)
+    w:rebuildLayout()
+    return w
+end
+
 function Presenter:drawParticipantArrow(p, color)
     local ps = self.participantStates[p]
     p = self.theme.spec.participants[p]
@@ -959,62 +1517,22 @@ function Presenter:drawParticipantArrow(p, color)
         local ndx, ndy = dx / D, dy / D
         local nnx, nny = ndy, -ndx
 
-        local p1x, p1y = ps.line.rx + 20 * (nnx / 2 - ndx), ps.line.ry + 20 * (nny / 2 - ndy)
-        local p2x, p2y = ps.line.rx + 20 * (-nnx / 2 - ndx), ps.line.ry + 20 * (-nny / 2 - ndy)
-        love.graphics.line(ps.line.rx, ps.line.ry, p1x, p1y)
-        love.graphics.line(ps.line.rx, ps.line.ry, p2x, p2y)
+        local spoke1x, spoke1y = 20 * (nnx / 2 - ndx), 20 * (nny / 2 - ndy)
+        local spoke2x, spoke2y = 20 * (-nnx / 2 - ndx), 20 * (-nny / 2 - ndy)
+        local off = 0
+        while off < D do
+            local bx, by = ps.line.rx - ndx * off, ps.line.ry - ndy * off
+            love.graphics.line(bx, by, bx + spoke1x, by + spoke1y)
+            love.graphics.line(bx, by, bx + spoke2x, by + spoke2y)
+            love.graphics.circle("fill", bx + spoke1x, by + spoke1y, 5 / 2)
+            love.graphics.circle("fill", bx + spoke2x, by + spoke2y, 5 / 2)
+
+            off = off + 50
+        end
 
         love.graphics.circle("fill", ps.line.sx, ps.line.sy, 5 / 2)
         love.graphics.circle("fill", ps.line.rx, ps.line.ry, 5 / 2)
-        love.graphics.circle("fill", p1x, p1y, 5 / 2)
-        love.graphics.circle("fill", p2x, p2y, 5 / 2)
     end
-end
-
-function Presenter:drawLeftPanel(rect)
-    love.graphics.push("all")
-    love.graphics.setColor(0, 0, 0, 1)
-    love.graphics.rectangle("fill", 0, 0, rect.w, rect.h)
-    love.graphics.translate(5, 5)
-    love.graphics.setScissor(15, 15, rect.w - 10, rect.h - 10)
-    love.graphics.setFont(presenterFont)
-    love.graphics.setColor(1, 1, 1)
-    love.graphics.translate(0, self.scroll * (rect.h - 10 - #self.presentation.submissions * presenterFont:getHeight()))
-    for i, sub in ipairs(self.presentation.submissions) do
-        local rc = sub.recipient
-        if i == self.currentSub then
-            love.graphics.setColor(0.5, 0.5, 1, 0.50)
-            love.graphics.rectangle("fill", 0, 0, rect.w - 10, presenterFont:getHeight())
-        elseif i == self.hover then
-            love.graphics.setColor(1, 1, 1, 0.50)
-            love.graphics.rectangle("fill", 0, 0, rect.w - 10, presenterFont:getHeight())
-        end
-        local name = rc
-        local sp = self.theme.spec.participants[rc]
-        if sp and sp.fancyName ~= "" then
-            name = self.theme.spec.participants[name].fancyName
-        end
-        if not self.participantStates[rc] then
-            love.graphics.setColor(0.5, 0.5, 0.5)
-        else
-            love.graphics.setColor(1, 1, 1)
-        end
-        love.graphics.print(name)
-
-        if self.participantStates[rc].recipient then
-            love.graphics.setColor(recvColor)
-            love.graphics.circle("fill", rect.w - 40, (presenterFont:getHeight()) / 2, 10)
-        end
-
-        local thisPersonsSub = self.presentation:findSubBySender(rc)
-        if thisPersonsSub and self.participantStates[thisPersonsSub.recipient] and self.participantStates[thisPersonsSub.recipient].sender then
-            love.graphics.setColor(sentColor)
-            love.graphics.circle("fill", rect.w - 60, (presenterFont:getHeight()) / 2, 10)
-        end
-
-        love.graphics.translate(0, presenterFont:getHeight())
-    end
-    love.graphics.pop()
 end
 
 return Presenter

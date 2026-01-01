@@ -40,10 +40,10 @@ if __name__ == "__main__":
                     "color": row["Color"].lower(),
                     "previousSantas": [],
                     "socials": {
-                        'twitter': '',
-                        'bluesky': '',
-                        'pixiv': '',
-                        'deviantart': '',
+                        'Twitter': row["Twitter"],
+                        'Bluesky': row["Bluesky"],
+                        'DeviantArt': row["Deviantart"],
+                        'Aryion': row["Eka's Portal"],
                     }
                 }
                 if row["2022"] == "TRUE":
