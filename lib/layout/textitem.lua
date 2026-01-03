@@ -2,6 +2,8 @@ local LayoutItem = require("lib.layout.layoutitem")
 local LayoutOptions = require("lib.layout.layoutoptions")
 local AABB = require("lib.aabb")
 
+local outline = require("lib.outline")
+
 local TextItem = LayoutItem:new()
 
 local defaultFont = love.graphics.newFont(12)
@@ -48,19 +50,27 @@ function TextItem:wrapText()
 end
 
 function TextItem:draw()
-    love.graphics.push()
-    love.graphics.translate(self.rect.x, self.rect.y)
-    love.graphics.setFont(self.font)
-    love.graphics.setColor(self.color)
-    if self.wrap then
-        local lh = self.font:getLineHeight() * self.font:getHeight()
-        for i, ln in ipairs(self.wrappedContent) do
-            love.graphics.print(ln, self.font, 0, (i - 1) * lh)
+    local dc = function()
+        love.graphics.push()
+        love.graphics.translate(self.rect.x, self.rect.y)
+        love.graphics.setFont(self.font)
+        love.graphics.setColor(self.color)
+        if self.wrap then
+            local lh = self.font:getLineHeight() * self.font:getHeight()
+            for i, ln in ipairs(self.wrappedContent) do
+                love.graphics.print(ln, self.font, 0, (i - 1) * lh)
+            end
+        else
+            love.graphics.print(self.content, self.font)
         end
-    else
-        love.graphics.print(self.content, self.font)
+        love.graphics.pop()
     end
-    love.graphics.pop()
+
+    if self.outline then
+        outline(self.outline.color, self.outline.radius, dc)
+    else
+        dc()
+    end
 end
 
 return TextItem

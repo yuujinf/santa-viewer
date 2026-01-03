@@ -51,6 +51,7 @@ function WrappingBackground:initialize()
         uniform vec2 offset;
         uniform vec2 currentOffset;
         uniform float zoom;
+        uniform float blinder;
 
         vec3 hsv2rgb(vec3 c)
         {
@@ -65,8 +66,10 @@ function WrappingBackground:initialize()
             vec2 uv = (((screen_coords - offset -currentOffset) - love_ScreenSize.xy/2)/canvasDims);
             uv = (uv/zoom+0.5);
             vec4 texturecolor = Texel(wrapIm, uv);
-            vec4 rb = vec4(hsv2rgb(vec3(ceil(20*(uv.x+uv.y-0.15))/20,1,1)),1.0);
-            return mix(texturecolor, rb, 0) * color * vec4(tint,tint,tint,1.0);
+            float lvl = fract(uv.x+uv.y);
+            lvl = 1-mix(lvl,1.5-lvl,1-step(lvl,0.5));
+            float st = step(blinder, lvl);
+            return mix(texturecolor, vec4(0), st) * color * vec4(tint,tint,tint,1.0);
         }
     ]])
     self.shader:send("canvasDims", { self.canvas:getDimensions() })
@@ -74,6 +77,7 @@ function WrappingBackground:initialize()
     self.shader:send("currentOffset", { 0, 0 })
     self.shader:send("zoom", self.scaleFactor)
     self.shader:send("tint", 0.5)
+    self.shader:send("blinder", 1)
 end
 
 function WrappingBackground:zoomToFit()

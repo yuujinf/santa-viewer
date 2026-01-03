@@ -6,10 +6,13 @@ local colorFromHex = require("lib.colorFromHex")
 
 COLORS = {
     red = colorFromHex("fa4141"),
+    red2 = colorFromHex("f28585"),
     yellow = colorFromHex("fdbb2e"),
     green = colorFromHex("9bdc70"),
+    green2 = colorFromHex("bcdda6"),
     cyan = colorFromHex("4bdafa"),
     blue = colorFromHex("5074ea"),
+    blue2 = colorFromHex("8fa4ea"),
     purple = colorFromHex("c76ceb"),
 }
 

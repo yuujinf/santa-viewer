@@ -66,7 +66,10 @@ local function outline(color, radius, ...)
         -- Lol
         love.graphics.setColor(1, 1, 1)
         love.graphics.setShader(outlineShader)
+        love.graphics.push()
+        love.graphics.origin()
         love.graphics.draw(canvas)
+        love.graphics.pop()
         love.graphics.setShader()
     end
 end
