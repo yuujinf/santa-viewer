@@ -16,6 +16,4 @@ local function rot13(s)
     return res
 end
 
-print(rot13("Chechen"))
-
 return rot13

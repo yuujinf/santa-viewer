@@ -52,21 +52,16 @@ function Presentation:loadPresentation(pn)
                     table.insert(sub.items, {
                         path = path .. "/" .. f .. d .. "/" .. e
                     })
-                    print(imcount, i, sub.recipient, sub.sender)
                     imcount = imcount + 1
                 end
             end
         end
 
-        -- print(string.format("%s > %s", "NIL", rot13(sub.recipient)))
-        -- print(string.format("%s > %s", sub.sender or "NIL", sub.recipient))
         table.insert(self.submissions, sub)
         table.insert(self.participants, sub.recipient)
         self.sendMap[sub.sender] = i
         self.recvMap[sub.recipient] = i
     end
-
-    -- self:printMatchups()
 end
 
 function Presentation.load(projectName)

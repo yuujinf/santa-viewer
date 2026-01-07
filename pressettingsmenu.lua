@@ -22,17 +22,6 @@ function PresSettingsMenu:initialize()
     table.sort(self.projects)
     table.sort(self.themes)
 
-    print("projects:")
-    for _, v in ipairs(self.projects) do
-        print(v)
-    end
-    print("")
-    print("themes:")
-    for _, v in ipairs(self.themes) do
-        print(v)
-    end
-    print("")
-
     self.projListState = {}
     self.themeListState = {}
 
@@ -80,8 +69,6 @@ function PresSettingsMenu:rebuildLayout()
                             label = "Start",
 
                             onClick = function()
-                                print(self.projListState.confirm)
-                                print(self.themeListState.confirm)
                                 if self.projListState.confirm and self.themeListState.confirm then
                                     self.onConfirm(
                                         self.projects[self.projListState.confirm],

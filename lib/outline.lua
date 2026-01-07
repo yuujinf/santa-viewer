@@ -48,7 +48,6 @@ local function outline(color, radius, ...)
     local canvas = canvasMap[ss]
     if not canvas then
         canvas = love.graphics.newCanvas(sx, sy)
-        print(wh, wv, wz)
         canvas:setWrap(wh, wv, wz)
         canvasMap[ss] = canvas
     end

@@ -1,3 +1,6 @@
+local love = require("love")
+if not love.image then error("could not load love.image") end
+
 local Media = {}
 
 local MediaState = {}
@@ -18,6 +21,8 @@ function MediaState:initialize()
 
     if self.media.type == "video" then
         self.videoState = love.graphics.newVideo(self.media.data)
+    elseif self.media.type == "image" then
+        self.imageState = love.graphics.newImage(self.media.data)
     end
 
     self:deactivate()
@@ -45,14 +50,14 @@ function MediaState:draw()
 
     if self.media.type == "video" then
         love.graphics.draw(self.videoState, 0, 0)
-    else
-        love.graphics.draw(self.media.data, 0, 0)
+    elseif self.media.type == "image" then
+        love.graphics.draw(self.imageState, 0, 0)
     end
 end
 
 function MediaState:getDimensions()
     if self.media.type == "image" then
-        return self.media.data:getDimensions()
+        return self.imageState:getDimensions()
     else
         return self.videoState:getDimensions()
     end
@@ -60,7 +65,7 @@ end
 
 function MediaState:getWidth()
     if self.media.type == "image" then
-        return self.media.data:getWidth()
+        return self.imageState:getWidth()
     else
         return self.videoState:getWidth()
     end
@@ -68,7 +73,7 @@ end
 
 function MediaState:getHeight()
     if self.media.type == "image" then
-        return self.media.data:getHeight()
+        return self.imageState:getHeight()
     else
         return self.videoState:getHeight()
     end
@@ -103,7 +108,7 @@ function Media:initialize()
     local extension = string.match(self.filename, "%..+$")
     if extension == ".jpeg" or extension == ".png" or extension == ".jpg" then
         self.type = "image"
-        self.data = love.graphics.newImage(self.filename)
+        self.data = love.image.newImageData(self.filename)
     elseif extension == ".ogv" or extension == ".ogx" then
         self.type = "video"
         self.data = love.video.newVideoStream(self.filename)

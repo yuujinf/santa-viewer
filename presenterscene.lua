@@ -4,8 +4,6 @@ local Presenter = require("presenter")
 local PresenterScene = Scene.newScene()
 
 function PresenterScene:initialize(params)
-    print(params.projectName)
-    print(params.themeName)
     self.presenter = Presenter:new({
         projectName = params.projectName,
         themeName = params.themeName,
@@ -48,6 +46,10 @@ end
 
 function PresenterScene:draw()
     self.presenter:draw()
+end
+
+function PresenterScene:quit()
+    self.presenter:quit()
 end
 
 return PresenterScene

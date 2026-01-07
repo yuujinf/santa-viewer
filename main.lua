@@ -1,7 +1,5 @@
 MAIN_FONT = "assets/ithaca-font/Ithaca-LVB75.ttf"
 
-print(love.graphics.getSystemLimits().texturesize)
-
 local Layout = require("lib.layout")
 local Scene = require("lib.scene")
 
@@ -54,4 +52,8 @@ end
 
 function love.draw()
     state.scene:draw()
+end
+
+function love.quit()
+    state.scene:quit()
 end

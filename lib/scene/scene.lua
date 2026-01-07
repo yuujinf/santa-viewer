@@ -37,4 +37,7 @@ end
 function Scene:draw()
 end
 
+function Scene:quit()
+end
+
 return Scene

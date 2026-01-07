@@ -34,8 +34,12 @@ function ImageViewer:initialize()
     self:hideMedia()
 end
 
-function ImageViewer:setMedia(filename)
-    self.media = Media:new({ filename = filename })
+function ImageViewer:loadMedia(filename)
+    self:setMedia(Media:new { filename = filename })
+end
+
+function ImageViewer:setMedia(m)
+    self.media = m
     self.mediaState = self.media:newMediaState()
     local w, h = self:getMediaDimensions()
     if w < 1920 and h < 1080 then
@@ -225,10 +229,13 @@ function ImageViewer:wheelmoved(dx, dy)
 end
 
 function ImageViewer:update(dt)
-    self.mediaState:update(dt)
+    if self.media then
+        self.mediaState:update(dt)
+    end
 end
 
 function ImageViewer:zoomToFit()
+    if not self.media then return end
     self.offsetX = 0
     self.offsetY = 0
 
@@ -246,6 +253,7 @@ function ImageViewer:zoomToFit()
 end
 
 function ImageViewer:moveToSide(rect)
+    if not self.media then return end
     local sw, sh = love.graphics.getDimensions()
     local cx = math.floor(rect.x + rect.w / 2)
     local cy = math.floor(rect.y + rect.h / 2)

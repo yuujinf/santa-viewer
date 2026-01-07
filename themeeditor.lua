@@ -112,6 +112,7 @@ function ThemeEditor:mousepressed(x, y, button, istouch, presses)
         elseif self.currentParticipant then
             local ptc = self.theme.participantList[self.currentParticipant].value
             ptc.xPos, ptc.yPos = self.bg:screenToCanvasCoords(x, y)
+            ptc.xPos, ptc.yPos = math.floor((ptc.xPos + 1) / 2) * 2, math.floor((ptc.yPos + 1) / 2) * 2
         end
     end
 
@@ -156,7 +157,6 @@ function ThemeEditor:draw()
     love.graphics.setCanvas(extCanvas)
     love.graphics.clear()
     love.graphics.setColor(1, 1, 1)
-    love.graphics.setLineWidth(10)
 
     if self.currentParticipant then
         local pt = self.theme.participantList[self.currentParticipant]
@@ -170,10 +170,14 @@ function ThemeEditor:draw()
                     dy * extCanvas:getHeight()
                 )
                 -- draw interior elements here
+                love.graphics.setLineWidth(10)
                 love.graphics.setColor({ 0, 0, 0 })
-                love.graphics.circle("line", ptc.xPos, ptc.yPos, 100)
+                love.graphics.circle("line", ptc.xPos, ptc.yPos, 130)
                 love.graphics.setColor(self.theme:getColor(ptc.color))
-                love.graphics.circle("line", ptc.xPos, ptc.yPos, 90)
+                love.graphics.circle("line", ptc.xPos, ptc.yPos, 120)
+                love.graphics.setLineWidth(1)
+                love.graphics.line(ptc.xPos - 120, ptc.yPos, ptc.xPos + 120, ptc.yPos)
+                love.graphics.line(ptc.xPos, ptc.yPos - 120, ptc.xPos, ptc.yPos + 120)
                 love.graphics.pop()
             end
         end

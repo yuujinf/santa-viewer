@@ -79,7 +79,6 @@ end
 
 function Theme:save(destination)
     local path = "themes/" .. destination .. "/spec.json"
-    print("saving to", path)
     local data = json.encode(self.spec)
     love.filesystem.write(path, data)
 

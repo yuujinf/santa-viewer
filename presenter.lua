@@ -12,6 +12,8 @@ local ImageViewer = require("imageviewer")
 local Theme = require("theme")
 local WB = require("wrappingbackground")
 
+local Media = require("media")
+
 local Presenter = {}
 
 local presenterFont = love.graphics.newFont(MAIN_FONT, 24)
@@ -21,9 +23,38 @@ local senderFontA = love.graphics.newFont(MAIN_FONT, 48)
 local senderFontB = love.graphics.newFont(MAIN_FONT, 48)
 
 local creditsFont = love.graphics.newFont(MAIN_FONT, 64)
+local titleFont = love.graphics.newFont(MAIN_FONT, 96)
 
 local sentColor = colorFromHex("648fff")
 local recvColor = colorFromHex("dc267f")
+
+local music = love.sound.newSoundData("assets/super_treadmill.ogg")
+local musicSrc = love.audio.newSource(music)
+musicSrc:setVolume(1)
+musicSrc:setPitch(1)
+
+local musicBPM = 153
+local musicOffset = 0.042
+local lastBeat = musicOffset
+local currentTick = 0
+local tickLength = ((60 / musicBPM) / 2)
+local musicStart = 0
+
+local function inBeatRange(beatS, beatD)
+    return currentTick >= 2 * beatS and currentTick < 2 * beatD
+end
+
+local function interpolate(beatS, beatD, t)
+    local a = musicOffset + 2 * beatS * tickLength
+    local b = musicOffset + 2 * beatD * tickLength
+    return (t - a) / (b - a)
+end
+
+local SLIDESHOW_RATE = (60 / musicBPM) / 4
+
+local MAX_SCROLL_SPEED = 400
+
+local PREFETCH_RADIUS = 8
 
 local vignetteShader = love.graphics.newShader([[
     const float M = distance(vec2(0.5,0.5),vec2(0,0));
@@ -50,22 +81,6 @@ local vignetteShader = love.graphics.newShader([[
 --
 -- maybe reduce the length of each animation to 4? means we are left with 172 beats
 -- which might be a little tight
-
-local music = love.sound.newSoundData("assets/super_treadmill.ogg")
-local musicSrc = love.audio.newSource(music)
-musicSrc:setVolume(1)
-musicSrc:setPitch(1.0)
-
-local musicBPM = 153
-local musicOffset = 0.042
-local lastBeat = musicOffset
-local currentTick = 0
-local tickLength = ((60 / musicBPM) / 2)
-local musicStart = 16
-
-local SLIDESHOW_RATE = (60 / musicBPM) / 4
-
-local MAX_SCROLL_SPEED = 400
 
 local assLogo = love.graphics.newImage("assets/2025/logo.png")
 
@@ -124,6 +139,11 @@ function Presenter:initialize()
     self.bg:newExtraCanvas("cold")
     self.bg:newExtraCanvas("hot", true)
 
+    -- Image prefetcher
+    self.fetcherThread = love.thread.newThread("workers/imagePreLoader.lua")
+    self.fetchedMedia = {}
+    self.fetcherThread:start()
+
     for _, p in ipairs(self.theme.participantList) do
         local ps = {
             image = true,
@@ -133,6 +153,13 @@ function Presenter:initialize()
         }
         self.participantStates[p.name] = ps
         table.insert(self.creditsList, p.name)
+    end
+
+    for i, s in ipairs(self.presentation.submissions) do
+        self.fetchedMedia[i] = {
+            status = "unloaded",
+            media = nil,
+        }
     end
 
     table.sort(self.creditsList, function(a, b)
@@ -155,15 +182,6 @@ function Presenter:initialize()
     for _, s in ipairs(self.presentation.submissions) do
         self.participantStates[s.sender].line = self:generateParticipantLine(s.sender, s.recipient)
     end
-
-    -- for i, s in ipairs(self.presentation.submissions) do
-    --     local ps = self.participantStates[s.sender]
-    --     local dx, dy = ps.line.rx - ps.line.sx, ps.line.ry - ps.line.sy
-    --     print(string.format("%d,%s,%s,%d",
-    --         i, s.recipient, s.sender,
-    --         math.floor(math.sqrt(dx * dx + dy * dy))
-    --     ))
-    -- end
 
     for i, p in ipairs(self.theme.participantList) do
         if not self.participantStates[p.name].line then
@@ -202,16 +220,163 @@ function Presenter:initialize()
 
     self.hoverParticipant = nil
 
+    self.slideshowOrdering = {
+        "yummygoods",
+        "oedone",
+        "csabre",
+        "burningcore",
+        "jafa",
+        "thanzenn",
+        "misterm",
+        "ekusupanshon",
+        "kirigamium",
+        "jayofthedamned",
+        "gobbocks",
+        "butterblast",
+        "iceberg",
+        "daydada",
+        "dipsheet",
+        "takanoart",
+        "electrogremlin",
+        "safershawk",
+        "joecruely",
+        "anastimafilia",
+        "maniacalfork",
+        "spellsx",
+        "squishmeister",
+        "tenmazen",
+        "pivko",
+        "fof",
+        "sixes",
+        "nagatoast",
+        "hitthat5050",
+        "rem",
+        "nagatomunch",
+        "juicyjuicy",
+        "thebreadguardian",
+        "brick",
+        "mrloading",
+        "orewapika",
+        "vlacksr",
+        "chubilewd",
+        "lambdaz",
+        "natto",
+        "globuleart",
+        "meehow",
+        "snooptogg",
+        "hijinks",
+        "floopynoodles",
+        "rottonluck",
+        "squishyfishy",
+        "cielgoat",
+        "natsuumaki",
+        "usagirin",
+        "sauteedloin",
+        "bighammy",
+        "fefero",
+        "breadmuncha",
+        "mimeticflesh",
+        "belchwhore",
+        "daviel",
+        "evveses",
+        "veryfilthything",
+        "caravanofnoobs",
+        "53hank",
+        "feedtrick",
+        "buttersita",
+        "fujishino",
+        "tdookus",
+        "nopercentmilk",
+        "princessofsmut",
+        "meatpedal",
+        "tomokotrash",
+        "buttybutter",
+        "foreigner",
+        "katsutacle",
+        "requinn",
+        "bludkus",
+        "seatbelt",
+        "keroochub",
+        "skeefs",
+        "beltbuster",
+        "alliend",
+        "kageyragey",
+        "alphavitus",
+        "hooliganfreak",
+        "toasty54",
+        "porfirik",
+        "vbone",
+        "misskatt",
+        "cjx4",
+        "shadboy1945",
+        "wingstair",
+        "ruzzung",
+        "imosoup",
+        "takamoom",
+        "kumamomo",
+        "ramenwarwok",
+        "beetleskull",
+        "volpeartick",
+        "tortugon",
+        "smorepie",
+        "waifudekai",
+        "nikoi",
+        "artisticlamppost",
+        "funkinthetrunk",
+        "chompeek",
+        "crowbotx",
+        "bulumblebee",
+        "massgrave",
+        "tsuyuki",
+        "polaris",
+        "spiritlander",
+        "radicalsquidward",
+        "poison",
+        "kenchicku",
+        "yuujinf",
+    }
+
+    self.inverseSlideshowOrdering = {}
+
+    for i, rc in ipairs(self.slideshowOrdering) do
+        local idx = self.presentation:findSubIndexByRecipient(rc)
+        self.slideshowOrdering[i] = idx
+        self.inverseSlideshowOrdering[idx] = i
+    end
+
     self:rebuildLayout()
     self:updateImageViewer()
 
     self.events = {
         self:multiEvent(0,
             {
+                startBeat = 0,
+                onBeat = function(s, beat)
+                    if beat == s.startBeat then
+                        self:drawCreditsLine(-400, creditsFont, "* WARNING *")
+                        self:drawCreditsLine(-300, creditsFont,
+                            "The following video contains rapidly flashing images and graphics which",
+                            "may cause discomfort and/or seizures for those with photosensitive epilepsy.",
+                            "Viewer discretion is advised.")
+                    end
+                end
+            },
+            {
+                startBeat = 8,
+                onBeat = function(s, beat)
+                    if beat == s.startBeat then
+                        local cc = love.graphics.getCanvas()
+                        love.graphics.setCanvas(self.creditsCanvas)
+                        love.graphics.clear()
+                        love.graphics.setCanvas(cc)
+                    end
+                end
+            },
+            {
                 startBeat = 16,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(100, creditsFont, "Architecture Secret Santa 2025 Compilation")
+                        self:drawCreditsLine(-300, titleFont, "Architecture Secret Santa 2025 Compilation")
                     end
                 end
             },
@@ -219,7 +384,7 @@ function Presenter:initialize()
                 startBeat = 20,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(780, creditsFont, "organized by StygianSkies and Smugdotpng")
+                        self:drawCreditsLine(300, creditsFont, "organized by StygianSkies and Smugdotpng")
                     end
                 end
             },
@@ -227,7 +392,7 @@ function Presenter:initialize()
                 startBeat = 24,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(880, creditsFont, "and hosted by Yuujin F")
+                        self:drawCreditsLine(400, creditsFont, "and hosted by Yuujin F")
                     end
                 end
             },
@@ -250,7 +415,7 @@ function Presenter:initialize()
             blinderLevel = 0,
             onTick = function(s, tick)
                 local t = (tick - 64) % 16
-                if t ~= 2 and t ~= 5 and t ~= 8 and t ~= 11 and t < 13 then
+                if t % 3 ~= 2 and t < 13 then
                     s.blinderLevel = s.blinderLevel + 1
                     self.bg.shader:send("blinder", s.blinderLevel / 18)
                 end
@@ -261,8 +426,7 @@ function Presenter:initialize()
                 startBeat = 0,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        print("This is a collaboration involving 113 artists.")
-                        self:drawCreditsLine(100, creditsFont, "This is a collaboration involving 113 artists.")
+                        self:drawCreditsLine(-200, creditsFont, "This is a collaboration involving 113 artists.")
                     end
                 end
             },
@@ -270,8 +434,7 @@ function Presenter:initialize()
                 startBeat = 4,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        print("Each artist has submitted a fats-themed idea...")
-                        self:drawCreditsLine(300, creditsFont, "Each artist has submitted a fats-themed idea...")
+                        self:drawCreditsLine(0, creditsFont, "Each artist has submitted a fats-themed idea...")
                     end
                 end
             },
@@ -279,8 +442,7 @@ function Presenter:initialize()
                 startBeat = 8,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        print("and has received one to work on in secret.")
-                        self:drawCreditsLine(500, creditsFont, "and have each received one to work on in secret.")
+                        self:drawCreditsLine(200, creditsFont, "and have each received one to work on in secret.")
                     end
                 end
             },
@@ -299,10 +461,10 @@ function Presenter:initialize()
                 startBeat = 16,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(100, creditsFont,
+                        self:drawCreditsLine(-200, creditsFont,
                             "These 113 artists have each created a total of 168 images*")
-                        self:drawCreditsLine(950, senderFontA,
-                            "* Paid content will not appear in this compilation")
+                        self:drawCreditsLine(400, senderFontA,
+                            "* Paid content will not appear in this compilation *")
                     end
                 end
             },
@@ -310,7 +472,7 @@ function Presenter:initialize()
                 startBeat = 20,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(300, creditsFont, "...featuring 137 unique characters.")
+                        self:drawCreditsLine(0, creditsFont, "...featuring 137 unique characters.")
                     end
                 end
             },
@@ -318,7 +480,7 @@ function Presenter:initialize()
                 startBeat = 24,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(500, creditsFont, "Let's check out all their hard work!")
+                        self:drawCreditsLine(200, creditsFont, "Let's check out all their hard work!")
                     end
                 end
             },
@@ -362,8 +524,9 @@ function Presenter:initialize()
         "fof",
         "sixes",
         "nagatoast",
-        "nagatomunch",
         "hitthat5050",
+        "rem",
+        "nagatomunch",
         "juicyjuicy",
         "thebreadguardian",
         "brick",
@@ -373,7 +536,6 @@ function Presenter:initialize()
         "chubilewd",
         "lambdaz",
         "natto",
-        "rem",
         "globuleart",
         "meehow",
         "snooptogg",
@@ -432,9 +594,44 @@ function Presenter:initialize()
         "volpeartick",
         "tortugon",
         "smorepie",
-        self:holdParticipantEvent("waifudekai", 2),
-        self:holdParticipantEvent("nikoi", 2),
-        self:holdParticipantEvent("artisticlamppost", 2),
+        -- self:holdParticipantEvent("waifudekai", 2),
+        -- self:holdParticipantEvent("nikoi", 2),
+        -- self:holdParticipantEvent("artisticlamppost", 2),
+        {
+            startBeat = 200,
+            length = 6,
+            onTick = function(s, tick)
+                local t = tick - s.startBeat * 2
+                if t == 0 then
+                    if self.mode ~= "image" then
+                        self:setMode("image")
+                    end
+                    self:setSubmission(self.presentation:findSubIndexByRecipient("waifudekai"))
+                    self.currentItem = 1
+                    self:updateImageViewer()
+                    self:moveMediaToCenter()
+                    self:rebuildLayout()
+                elseif t == 3 then
+                    if self.mode ~= "image" then
+                        self:setMode("image")
+                    end
+                    self:setSubmission(self.presentation:findSubIndexByRecipient("nikoi"))
+                    self.currentItem = 1
+                    self:updateImageViewer()
+                    self:moveMediaToCenter()
+                    self:rebuildLayout()
+                elseif t == 7 then
+                    if self.mode ~= "image" then
+                        self:setMode("image")
+                    end
+                    self:setSubmission(self.presentation:findSubIndexByRecipient("artisticlamppost"))
+                    self.currentItem = 1
+                    self:updateImageViewer()
+                    self:moveMediaToCenter()
+                    self:rebuildLayout()
+                end
+            end
+        },
         {
             startBeat = 207,
             length = 1,
@@ -449,9 +646,9 @@ function Presenter:initialize()
         self:holdParticipantEvent("bulumblebee", 8),
         self:holdParticipantEvent("massgrave", 4),
         "tsuyuki",
+        "polaris",
         "spiritlander",
         "radicalsquidward",
-        "polaris",
         "poison",
         "kenchicku",
         "yuujinf",
@@ -468,7 +665,7 @@ function Presenter:initialize()
                 startBeat = 0,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(100, creditsFont,
+                        self:drawCreditsLine(-100, creditsFont,
                             "Now... let's see what all these matchups look like on this board.")
                     end
                 end
@@ -477,7 +674,7 @@ function Presenter:initialize()
                 startBeat = 4,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(500, senderFontA, "(This will look terrible)")
+                        self:drawCreditsLine(100, senderFontA, "(This will look terrible)")
                     end
                 end
             },
@@ -496,7 +693,7 @@ function Presenter:initialize()
                 startBeat = 40,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(100, creditsFont, "Disgusted yet?")
+                        self:drawCreditsLine(0, creditsFont, "Disgusted yet?")
                     end
                 end
             },
@@ -515,7 +712,7 @@ function Presenter:initialize()
                 startBeat = 56,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(100, creditsFont, "I sure am.")
+                        self:drawCreditsLine(0, creditsFont, "I sure am.")
                     end
                 end
             },
@@ -534,7 +731,7 @@ function Presenter:initialize()
                 startBeat = 65,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(100, creditsFont, "Oh, I think it's done.")
+                        self:drawCreditsLine(0, creditsFont, "Oh, I think it's done.")
                     end
                 end
             }
@@ -595,14 +792,11 @@ function Presenter:initialize()
                     end
                     if s.blinderLevel == 2 then
                         self.bg:setEnabled("cold", false)
-                        print("disable", "cold")
                     elseif s.blinderLevel > 2 then
                         self.bg:setEnabled("cold" .. (s.blinderLevel - 2), false)
-                        print("disable", "cold" .. (s.blinderLevel - 2))
                     end
                     if s.blinderLevel >= 2 and s.blinderLevel <= 8 then
                         self.bg:setEnabled("cold" .. (s.blinderLevel - 1), true)
-                        print("enable", "cold" .. (s.blinderLevel - 1))
                     end
                 end
             end
@@ -620,7 +814,7 @@ function Presenter:initialize()
                 startBeat = 0,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(100, creditsFont,
+                        self:drawCreditsLine(-300, creditsFont,
                             "Thanks, once again, to all who have participated in this event.")
                     end
                 end
@@ -629,7 +823,7 @@ function Presenter:initialize()
                 startBeat = 4,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(300, creditsFont,
+                        self:drawCreditsLine(-100, creditsFont,
                             "Without your contributions, this thing wouldn't be as spectacular as it is.")
                     end
                 end
@@ -638,7 +832,7 @@ function Presenter:initialize()
                 startBeat = 8,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(500, creditsFont, "You've all nailed it!")
+                        self:drawCreditsLine(100, creditsFont, "You've all nailed it!")
                     end
                 end
             },
@@ -646,7 +840,7 @@ function Presenter:initialize()
                 startBeat = 12,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(700, creditsFont, "I can't wait to see what we'll do in 2026!")
+                        self:drawCreditsLine(300, creditsFont, "I can't wait to see what we'll do in 2026!")
                     end
                 end
             },
@@ -659,9 +853,8 @@ function Presenter:initialize()
                         love.graphics.clear()
                         love.graphics.setCanvas(cc)
 
-                        self:drawCreditsLine(100, creditsFont,
-                            "StygianSkies has done amazing work at managing this event")
-                        self:drawCreditsLine(100 + creditsFont:getHeight(), creditsFont,
+                        self:drawCreditsLine(-200, creditsFont,
+                            "StygianSkies has done an amazing job at managing this event",
                             "at a scale I couldn't have imagined years ago.")
                     end
                 end
@@ -670,9 +863,8 @@ function Presenter:initialize()
                 startBeat = 20,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(300, creditsFont,
-                            "Smug has also been helpful in getting lots more artists")
-                        self:drawCreditsLine(300 + creditsFont:getHeight(), creditsFont,
+                        self:drawCreditsLine(0, creditsFont,
+                            "Smug has also been helpful in getting lots more artists",
                             "on board, including several Japanese ones.")
                     end
                 end
@@ -681,7 +873,7 @@ function Presenter:initialize()
                 startBeat = 24,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(500, creditsFont, "Without their efforts, this event would not be possible.")
+                        self:drawCreditsLine(200, creditsFont, "Without their efforts, this event would not be possible.")
                     end
                 end
             },
@@ -700,8 +892,8 @@ function Presenter:initialize()
                 startBeat = 32,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(100, creditsFont,
-                            "I, Yuujin F, have been responsible for all of the useless stuff here.")
+                        self:drawCreditsLine(-200, creditsFont,
+                            "I, Yuujin F, have been responsible for all this other useless stuff.")
                     end
                 end
             },
@@ -709,7 +901,7 @@ function Presenter:initialize()
                 startBeat = 36,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(300, creditsFont,
+                        self:drawCreditsLine(0, creditsFont,
                             "All visuals have been created by me using LOVE 2D and Kdenlive.")
                     end
                 end
@@ -718,7 +910,7 @@ function Presenter:initialize()
                 startBeat = 40,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(500, creditsFont,
+                        self:drawCreditsLine(200, creditsFont,
                             "The song used is 'Super Treadmill In-Game Theme' by Dave Cowen.")
                     end
                 end
@@ -738,7 +930,7 @@ function Presenter:initialize()
                 startBeat = 48,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(100, creditsFont,
+                        self:drawCreditsLine(-200, creditsFont,
                             "If anyone at Nitrome happens to be watching this...")
                     end
                 end
@@ -747,7 +939,7 @@ function Presenter:initialize()
                 startBeat = 52,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(300, creditsFont,
+                        self:drawCreditsLine(0, creditsFont,
                             "...uhh...")
                     end
                 end
@@ -756,7 +948,7 @@ function Presenter:initialize()
                 startBeat = 56,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(500, creditsFont, "...sorry for desecrating your work.")
+                        self:drawCreditsLine(200, creditsFont, "...sorry for desecrating your work.")
                     end
                 end
             },
@@ -764,7 +956,7 @@ function Presenter:initialize()
                 startBeat = 63,
                 onBeat = function(s, beat)
                     if beat == s.startBeat then
-                        self:drawCreditsLine(700, senderFontA, "Hire me tho")
+                        self:drawCreditsLine(300, senderFontA, "Hire me tho")
                     end
                 end
             }
@@ -777,14 +969,19 @@ function Presenter:initialize()
         end
     end
 
-    for i, _ in ipairs(self.events) do
-        if self.events[i].startBeat == nil then
+    for i, ev in ipairs(self.events) do
+        if ev.startBeat == nil then
             if i == 1 then error("Must have a start beat") end
-            self.events[i].startBeat = self.events[i - 1].startBeat + self.events[i - 1].length
+            ev.startBeat = self.events[i - 1].startBeat + self.events[i - 1].length
         end
-        if self.events[i].type == "showParticipant" or self.events[i].type == "holdParticipant" or self.events[i].type == "panParticipant" then
-            print(self.events[i].participant, self.events[i].startBeat,
-                self.events[i].length)
+        if ev.type == "showParticipant" or ev.type == "holdParticipant" or ev.type == "panParticipant" then
+            print(ev.participant, ev.startBeat)
+        elseif ev.startBeat == 200 then
+            print("waifudekai", 200)
+            print("nikoi", 201.5)
+            print("lamp", 203.5)
+        else
+            print(ev.startBeat)
         end
     end
 
@@ -793,7 +990,8 @@ function Presenter:initialize()
     self.scrollSpeed = 0
 
     self.creditsCanvas = love.graphics.newCanvas()
-    print(self.creditsCanvas)
+
+    self:prefetch()
 end
 
 function Presenter:rebuildLayout()
@@ -1139,10 +1337,17 @@ function Presenter:updateCurrentHighlight()
 end
 
 function Presenter:updateImageViewer()
-    local mediaFilename = self.presentation.submissions[self.currentSub].items[self.currentItem].path
-    -- FIXME: This is a blocking operation, and is slow on large images. Fix it in the future to use
-    -- threads to do the file load asynchronously
-    self.imageViewer:setMedia(mediaFilename)
+    if self.fetchedMedia[self.inverseSlideshowOrdering[self.currentSub]].status ~= "loaded" then
+        self.imageViewer:clearMedia()
+        return
+    end
+
+    print(self.presentation.submissions[self.currentSub].recipient)
+    print(self.fetchedMedia[self.inverseSlideshowOrdering[self.currentSub]].status)
+
+    self.imageViewer:setMedia(self
+        .fetchedMedia[self.inverseSlideshowOrdering[self.currentSub]]
+        .media[self.currentItem])
     if self.mode == "side" then
         self:moveMediaToSide()
     elseif self.mode == "image" then
@@ -1208,6 +1413,75 @@ end
 
 function Presenter:setSubmission(i)
     self.currentSub = i
+    self:prefetch()
+end
+
+function Presenter:prefetch()
+    local i = self.inverseSlideshowOrdering[self.currentSub]
+
+    local sub = self.presentation.submissions[self.slideshowOrdering[i]]
+    if self.fetchedMedia[i].status == "unloaded" then
+        love.thread.getChannel('imageReq'):push {
+            type = "fetch",
+            subIndex = i,
+            items = sub.items,
+        }
+        self.fetchedMedia[i].status = "fetching"
+    else
+        self.fetchedMedia[i].status = "reloaded"
+    end
+
+    local r = 1
+    local sgn = 1
+    while r <= PREFETCH_RADIUS do
+        local j = (i + r * sgn - 1) % self.presentation:numberOfSubmissions() + 1
+        if j < 1 then j = j + self.presentation:numberOfSubmissions() end
+        local sub = self.presentation.submissions[self.slideshowOrdering[j]]
+        if self.fetchedMedia[j].status == "unloaded" then
+            love.thread.getChannel('imageReq'):push {
+                type = "fetch",
+                subIndex = self.slideshowOrdering[j],
+                items = sub.items,
+            }
+            self.fetchedMedia[j].status = "fetching"
+        else
+            self.fetchedMedia[j].status = "reloaded"
+        end
+        if sgn > 0 then
+            sgn = -sgn
+        else
+            sgn = -sgn
+            r = r + 1
+        end
+    end
+
+    for s, fm in ipairs(self.fetchedMedia) do
+        if fm.status == "loaded" then
+            fm.status = "unloaded"
+            fm.media = nil
+        elseif fm.status == "reloaded" then
+            fm.status = "loaded"
+        end
+    end
+end
+
+function Presenter:handleMediaResp(resp)
+    local st = self.fetchedMedia[self.inverseSlideshowOrdering[resp.subIndex]]
+    print("loaded", self.presentation.submissions[resp.subIndex].recipient)
+    st.status = "loaded"
+    st.media = resp.media
+    for _, m in ipairs(st.media) do
+        setmetatable(m, Media)
+        Media.__index = Media
+    end
+
+    if resp.subIndex == self.currentSub then
+        self:updateImageViewer()
+        if self.mode == "image" then
+            self:moveMediaToCenter()
+        end
+        self:rebuildLayout()
+    end
 end
 
 function Presenter:generateParticipantLine(sender, recipient)
@@ -1295,7 +1569,6 @@ function Presenter:showParticipantEvent(recipient, startBeat)
         length = #sb.items,
         onBeat = function(s, beat)
             if beat == s.startBeat then
-                print("jumping to ", recipient, beat, s.startBeat)
                 if self.mode ~= "image" then
                     self:setMode("image")
                 end
@@ -1305,7 +1578,6 @@ function Presenter:showParticipantEvent(recipient, startBeat)
                 self:moveMediaToCenter()
                 self:rebuildLayout()
             else
-                print("not jumping", beat, s.startBeat)
                 self:advance()
                 self:rebuildLayout()
             end
@@ -1322,7 +1594,6 @@ function Presenter:holdParticipantEvent(recipient, length, startBeat)
         length = length,
         onBeat = function(s, beat)
             if beat == s.startBeat then
-                print("jumping to ", recipient, beat, s.startBeat)
                 if self.mode ~= "image" then
                     self:setMode("image")
                 end
@@ -1403,8 +1674,7 @@ function Presenter:multiEvent(startBeat, ...)
     return ev
 end
 
-function Presenter:drawCreditsLine(h, font, content)
-    local w = font:getWidth(content)
+function Presenter:drawCreditsLine(h, font, ...)
     local sw, sh = self.creditsCanvas:getDimensions()
 
     local cc = love.graphics.getCanvas()
@@ -1412,8 +1682,12 @@ function Presenter:drawCreditsLine(h, font, content)
     love.graphics.setCanvas(self.creditsCanvas)
     love.graphics.setFont(font)
     love.graphics.setColor(1, 1, 1)
+    local lns = { ... }
     outline({ 0, 0, 0 }, 10, function()
-        love.graphics.print(content, (sw - w) / 2, h - font:getHeight() / 2)
+        for i, ln in ipairs(lns) do
+            local w = font:getWidth(ln)
+            love.graphics.print(ln, (sw - w) / 2, sh / 2 + h + (i - 3 / 2) * font:getHeight())
+        end
     end)
 
     love.graphics.setCanvas(cc)
@@ -1500,6 +1774,8 @@ function Presenter:keypressed(key, scancode, isrepeat)
             self.arrowsActive = true
             self.currentArrow = 0
             self.everythingArrow = 1
+
+            self:processTick()
         else
             self.godmode = false
             love.audio.stop(musicSrc)
@@ -1598,123 +1874,67 @@ function Presenter:keypressed(key, scancode, isrepeat)
 end
 
 function Presenter:update(dt)
+    if (dt > (1 / 50)) then
+        print(dt * 60)
+    end
+    local top = love.thread.getChannel('imageResp'):pop()
+    if top then
+        self:handleMediaResp(top)
+    end
+
     if self.godmode and self.currentEvent <= #self.events then
         while musicSrc:tell() > lastBeat + tickLength do
             currentTick = currentTick + 1
             lastBeat = lastBeat + tickLength
 
-            local ev = self.events[self.currentEvent]
-            if currentTick >= ev.startBeat * 2 and ev.onTick then
-                ev:onTick(currentTick)
-            end
-
-            if currentTick % 2 == 0 then
-                local beat = math.floor(currentTick / 2)
-                -- print("beat", beat)
-
-                local ev = self.events[self.currentEvent]
-                while beat >= ev.startBeat + ev.length do
-                    self.currentEvent = self.currentEvent + 1
-                    if self.currentEvent > #self.events then goto continue end
-                    ev = self.events[self.currentEvent]
-                end
-
-                if beat < ev.startBeat then goto continue end
-                -- print(ev.participant, ev.startBeat, ev.length)
-                if ev.onBeat then
-                    ev:onBeat(beat)
-                end
-            end
-            ::continue::
-
-            local arrowD = currentTick - 2 * 288
-            if self.arrowsActive and arrowD >= 0 and arrowD <= 112 then
-                self.currentArrow = self.currentArrow + 1
-                local cp = self.cycleParticipantList[self.currentArrow]
-                local sub = self.presentation:findSubByRecipient(cp.participant)
-                local cc = love.graphics.getCanvas()
-                local col = "red"
-                if cp.cycle == 2 then
-                    col = "green"
-                elseif cp.cycle == 3 then
-                    col = "blue"
-                end
-                if self.currentArrow % 2 == 1 then
-                    col = col .. "2"
-                end
-                love.graphics.setCanvas(self.bg:getCanvas("cold"))
-                outline({ 0, 0, 0 }, 5, function()
-                    self.bg:doWrapped(
-                        function()
-                            -- Draw participant bubbles
-                            self:drawParticipantBubble(sub.recipient, col)
-                        end,
-                        function()
-                            -- Draw participant bubbles
-                            self:drawParticipantBubble(sub.sender, col)
-                        end,
-                        function()
-                            -- Draw arrow
-                            self:drawParticipantArrow(sub.sender, col)
-                        end)
-                end)
-
-                love.graphics.setCanvas(cc)
-
-
-                -- self:highlightPerson(sub.recipient, true)
-            end
+            self:processTick()
         end
     end
 
     if self.godmode then
-        if currentTick >= 2 * 48 and currentTick < 2 * 64 then
+        -- Logo scroll speed
+        if inBeatRange(48, 64) then
             local a = tickLength * 2 * 48
             local b = tickLength * 2 * 64
-            local t = smoothstep((musicSrc:tell() - a) / (b - a))
+            local t = smoothstep(interpolate(48, 64, musicSrc:tell()))
             self.scrollSpeed = MAX_SCROLL_SPEED * t
-        elseif currentTick <= 272 then
+        elseif inBeatRange(64, 272) then
             self.scrollSpeed = MAX_SCROLL_SPEED
         end
 
-        if currentTick >= 2 * 72 and currentTick <= (2 * 80 - 1) then
+        -- Background tint
+        if inBeatRange(72, 80) then
             local a = tickLength * 2 * 72
             local b = tickLength * 2 * 80
-            local t = smoothstep((musicSrc:tell() - a) / (b - a))
+            local t = smoothstep(interpolate(72, 80, musicSrc:tell()))
             self.bg:setTint(1 - t * 0.5)
-        elseif currentTick >= 2 * 80 and currentTick <= (2 * 272 - 1) then
+        elseif inBeatRange(80, 272) then
             self.bg:setTint(0.5)
-        elseif currentTick >= 2 * 272 and currentTick <= (2 * 280 - 1) then
+        elseif inBeatRange(272, 280) then
             local a = tickLength * 2 * 280
             local b = tickLength * 2 * 272
-            local t = smoothstep((musicSrc:tell() - a) / (b - a))
+            local t = smoothstep(1 - interpolate(272, 280, musicSrc:tell()))
             self.bg:setTint(1 - t * 0.5)
-        elseif currentTick >= 2 * 392 and currentTick <= (2 * 456 - 1) then
-            local a = tickLength * 2 * 392
-            local b = tickLength * 2 * 456
-            local t = smoothstep((musicSrc:tell() - a) / (b - a))
+        elseif inBeatRange(392, 456) then
+            local t = smoothstep(interpolate(392, 456, musicSrc:tell()))
             self.bg:setTint(1 - t)
         else
             self.bg:setTint(1)
         end
 
-        if currentTick >= 2 * 48 and currentTick <= (2 * 80 - 1) then
+        if inBeatRange(48, 272) then
             self.bg.offsetX = posfmod(self.bg.offsetX - self.scrollSpeed * dt, self.bg.canvas:getWidth())
             self.bg.offsetY = posfmod(self.bg.offsetY + self.scrollSpeed / 2 * dt, self.bg.canvas:getHeight())
-        elseif currentTick >= 2 * 80 and currentTick <= (2 * 272 - 1) then
-            self.bg.offsetX = posfmod(self.bg.offsetX - MAX_SCROLL_SPEED * dt, self.bg.canvas:getWidth())
-            self.bg.offsetY = posfmod(self.bg.offsetY + MAX_SCROLL_SPEED / 2 * dt, self.bg.canvas:getHeight())
-        elseif currentTick >= 2 * 272 and currentTick <= (2 * 280 - 1) then
+        elseif inBeatRange(272, 280) then
             local a = tickLength * 2 * 272
             local b = tickLength * 2 * 280
-            local t = (musicSrc:tell() - a) / (b - a)
+            local t = interpolate(272, 280, musicSrc:tell())
             t = 1 - (1 - t) * (1 - t)
 
             self.bg.offsetX = self.oldOffsetX * (1 - t)
             self.bg.offsetY = self.oldOffsetY * (1 - t) + self.bg.image:getHeight() * t
-            print(t)
-        elseif currentTick >= 2 * 352 and currentTick <= (2 * 376 - 1) then
-            local tm = posfmod(musicSrc:tell() - tickLength * 2 * 352, tickLength * 16) / (tickLength * 16)
+        elseif inBeatRange(352, 376) then
+            local tm = posfmod(musicSrc:tell() - tickLength * 2 * 352 - musicOffset, tickLength * 16) / (tickLength * 16)
             tm = smoothstep(tm)
             self.bg.offsetX, self.bg.offsetY =
                 -self.bg.image:getWidth() * tm * self.bg.scaleFactor,
@@ -1723,10 +1943,8 @@ function Presenter:update(dt)
             self.bg.offsetX, self.bg.offsetY = 0, 0
         end
 
-        if currentTick >= 2 * 376 and currentTick <= (2 * 384 - 1) then
-            local a = tickLength * 2 * 376
-            local b = tickLength * 2 * 384
-            local t = math.min(1, (musicSrc:tell() - a) / (b - a))
+        if inBeatRange(376, 384) then
+            local t = math.min(1, interpolate(376, 384, musicSrc:tell()))
             local lim = math.ceil(t * 113)
 
             local cc = love.graphics.getCanvas()
@@ -1754,16 +1972,12 @@ function Presenter:update(dt)
             love.graphics.setCanvas(cc)
         end
 
-        if currentTick >= 2 * 372 and currentTick <= (2 * 376 - 1) then
-            local a = tickLength * 2 * 372
-            local b = tickLength * 2 * 376
-            local t = smoothstep(math.max(0, math.min(1, (musicSrc:tell() - a) / (b - a))))
+        if inBeatRange(372, 376) then
+            local t = smoothstep(math.max(0, math.min(1, interpolate(372, 376, musicSrc:tell()))))
             self.bg.scaleFactor = math.sqrt(1 + t * 2)
             self.bg.shader:send("zoom", self.bg.scaleFactor)
-        elseif currentTick >= 2 * 376 and currentTick < 2 * 384 then
-            local a = tickLength * 2 * 384
-            local b = tickLength * 2 * 376
-            local t = smoothstep(math.max(0, math.min(1, (musicSrc:tell() - a) / (b - a))))
+        elseif inBeatRange(376, 384) then
+            local t = smoothstep(math.max(0, math.min(1, 1 - interpolate(376, 384, musicSrc:tell()))))
             self.bg.scaleFactor = math.sqrt(1 + t * 2)
             self.bg.shader:send("zoom", self.bg.scaleFactor)
         end
@@ -1781,13 +1995,13 @@ function Presenter:update(dt)
     --     self.bg.offsetX = math.fmod(self.bg.offsetX, self.bg.canvas:getWidth())
     --     self.bg.offsetY = math.fmod(self.bg.offsetY, self.bg.canvas:getHeight())
     -- end
-    -- if self.slideshowActive then
-    --     self.slideshowTimer = self.slideshowTimer + dt
-    --     while self.slideshowTimer > SLIDESHOW_RATE do
-    --         self.slideshowTimer = self.slideshowTimer - SLIDESHOW_RATE
-    --         self:advance()
-    --     end
-    -- end
+    if self.slideshowActive then
+        self.slideshowTimer = self.slideshowTimer + dt
+        while self.slideshowTimer > SLIDESHOW_RATE do
+            self.slideshowTimer = self.slideshowTimer - SLIDESHOW_RATE
+            self:advance()
+        end
+    end
 
     if self.moveAnim then
         self.moveAnim.t = self.moveAnim.t + dt
@@ -1805,6 +2019,77 @@ function Presenter:update(dt)
         end
     end
     self.imageViewer:update(dt)
+end
+
+function Presenter:processTick()
+    if currentTick % 2 == 0 then
+        local beat = math.floor(currentTick / 2)
+
+        local ev = self.events[self.currentEvent]
+        while beat >= ev.startBeat + ev.length do
+            self.currentEvent = self.currentEvent + 1
+            if self.currentEvent > #self.events then goto continue end
+            ev = self.events[self.currentEvent]
+        end
+
+        if beat < ev.startBeat then goto continue end
+        if ev.onBeat then
+            ev:onBeat(beat)
+        end
+    end
+    ::continue::
+
+    if self.currentEvent <= #self.events then
+        local ev = self.events[self.currentEvent]
+        if currentTick >= ev.startBeat * 2 and ev.onTick then
+            ev:onTick(currentTick)
+        end
+    end
+
+    local arrowD = currentTick - 2 * 288
+    if self.arrowsActive and arrowD >= 0 and arrowD <= 112 then
+        self.currentArrow = self.currentArrow + 1
+        local cp = self.cycleParticipantList[self.currentArrow]
+        local sub = self.presentation:findSubByRecipient(cp.participant)
+        local cc = love.graphics.getCanvas()
+        local col = "red"
+        if cp.cycle == 2 then
+            col = "green"
+        elseif cp.cycle == 3 then
+            col = "blue"
+        end
+        if self.currentArrow % 2 == 1 then
+            col = col .. "2"
+        end
+        love.graphics.setCanvas(self.bg:getCanvas("cold"))
+        outline({ 0, 0, 0 }, 5, function()
+            self.bg:doWrapped(
+                function()
+                    -- Draw participant bubbles
+                    self:drawParticipantBubble(sub.recipient, col)
+                end,
+                function()
+                    -- Draw participant bubbles
+                    self:drawParticipantBubble(sub.sender, col)
+                end,
+                function()
+                    -- Draw arrow
+                    self:drawParticipantArrow(sub.sender, col)
+                end)
+        end)
+
+        love.graphics.setCanvas(cc)
+
+
+        -- self:highlightPerson(sub.recipient, true)
+    end
+end
+
+function Presenter:quit()
+    love.thread.getChannel("imageReq"):supply({
+        type = "done",
+    })
+    self.fetcherThread:wait()
 end
 
 function Presenter:draw()
@@ -1878,7 +2163,7 @@ function Presenter:draw()
             if currentTick >= 2 * 288 and currentTick < 2 * 288 + 113 then
                 local sub = self.presentation:findSubByRecipient(self.cycleParticipantList[self.currentArrow]
                     .participant)
-                local a = tickLength * currentTick
+                local a = musicOffset + tickLength * currentTick
                 local t = (musicSrc:tell() - a) / tickLength
                 t = 1 - (1 - t) * (1 - t) * (1 - t)
                 outline({ 0, 0, 0 }, 5, function()
@@ -1942,7 +2227,7 @@ function Presenter:draw()
 
 
         if self.godmode then
-            if currentTick <= 2 * 16 - 1 then
+            if inBeatRange(0, 16) then
                 local b = tickLength * 2 * 16
                 local t = musicSrc:tell() / b
                 t = 1 - (1 - t) * (1 - t)
@@ -1953,7 +2238,7 @@ function Presenter:draw()
                     math.floor((sw - assLogo:getWidth()) / 2),
                     math.floor(ay * t + by * (1 - t))
                 )
-            elseif currentTick <= 2 * 48 - 1 then
+            elseif inBeatRange(16, 48) then
                 local sw, sh = love.graphics.getDimensions()
                 love.graphics.draw(assLogo,
                     math.floor((sw - assLogo:getWidth()) / 2),
@@ -2127,7 +2412,7 @@ function Presenter:drawInterpolatedBubble(sender, t, color, hideText)
     local xx, yy = ln.sx * s + ln.rx * t, ln.sy * s + ln.ry * t
 
     love.graphics.setColor(self.theme:getColor(color or sender.color))
-    love.graphics.circle("line", xx, yy, self.theme.spec.radius + 10)
+    love.graphics.circle("line", xx, yy, (1 + 2 * s * s) * (self.theme.spec.radius + 10))
 end
 
 function Presenter:drawCreditsBubble(p, color)

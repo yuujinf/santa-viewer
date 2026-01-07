@@ -60,6 +60,10 @@ function SceneManager:draw()
     self.scene:draw()
 end
 
+function SceneManager:quit()
+    self.scene:quit()
+end
+
 function SceneManager:addHandler(eventName, f)
     self.handlers = self.handlers or {}
     self.handlers[eventName] = f
