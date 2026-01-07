@@ -594,9 +594,6 @@ function Presenter:initialize()
         "volpeartick",
         "tortugon",
         "smorepie",
-        -- self:holdParticipantEvent("waifudekai", 2),
-        -- self:holdParticipantEvent("nikoi", 2),
-        -- self:holdParticipantEvent("artisticlamppost", 2),
         {
             startBeat = 200,
             length = 6,
@@ -1065,23 +1062,15 @@ function Presenter:rebuildLayout()
                         },
                         padding = Layout.padding(10),
                     }, function()
-                        b:with(Layout.newItem {
-                        }, function()
-                            b:with(Layout.newTextItem {
-                                font = senderFontA,
-                                content = "RECIPIENT",
-                                color = { 1, 1, 1 },
-                                outline = {
-                                    color = { 0, 0, 0 },
-                                    radius = 5,
-                                }
-                            })
-                        end)
-                        -- b:with(Layout.newTextItem {
-                        --     font = senderFontB,
-                        --     content = self.theme:getName(curSub.recipient),
-                        --     color = { 1, 1, 1 },
-                        -- })
+                        b:with(Layout.newTextItem {
+                            font = senderFontA,
+                            content = "RECIPIENT",
+                            color = { 1, 1, 1 },
+                            outline = {
+                                color = { 0, 0, 0 },
+                                radius = 5,
+                            }
+                        })
                         self:buildCreditsWindow(curSub.recipient, b)
                     end)
                     b:with(Layout.newItem {
@@ -1105,24 +1094,15 @@ function Presenter:rebuildLayout()
                         padding = Layout.padding(10),
                     }, function()
                         self:buildCreditsWindow(curSub.sender, b)
-                        b:with(Layout.newItem {
-                            -- backgroundColor = { 0, 0, 0 },
-                        }, function()
-                            b:with(Layout.newTextItem {
-                                font = senderFontA,
-                                content = "SENDER",
-                                color = { 1, 1, 1 },
-                                outline = {
-                                    color = { 0, 0, 0 },
-                                    radius = 5,
-                                }
-                            })
-                        end)
-                        -- b:with(Layout.newTextItem {
-                        --     font = senderFontB,
-                        --     content = self.theme:getName(curSub.sender),
-                        --     color = { 1, 1, 1 },
-                        -- })
+                        b:with(Layout.newTextItem {
+                            font = senderFontA,
+                            content = "SENDER",
+                            color = { 1, 1, 1 },
+                            outline = {
+                                color = { 0, 0, 0 },
+                                radius = 5,
+                            }
+                        })
                     end)
                 end)
             end
@@ -1419,16 +1399,18 @@ end
 function Presenter:prefetch()
     local i = self.inverseSlideshowOrdering[self.currentSub]
 
-    local sub = self.presentation.submissions[self.slideshowOrdering[i]]
-    if self.fetchedMedia[i].status == "unloaded" then
-        love.thread.getChannel('imageReq'):push {
-            type = "fetch",
-            subIndex = i,
-            items = sub.items,
-        }
-        self.fetchedMedia[i].status = "fetching"
-    else
-        self.fetchedMedia[i].status = "reloaded"
+    do
+        local sub = self.presentation.submissions[self.slideshowOrdering[i]]
+        if self.fetchedMedia[i].status == "unloaded" then
+            love.thread.getChannel('imageReq'):push {
+                type = "fetch",
+                subIndex = i,
+                items = sub.items,
+            }
+            self.fetchedMedia[i].status = "fetching"
+        else
+            self.fetchedMedia[i].status = "reloaded"
+        end
     end
 
     local r = 1
