@@ -1,3 +1,5 @@
+local Presenter = {}
+
 local smoothstep = require("lib.smoothstep")
 local Layout = require("lib.layout")
 local colorFromHex = require("lib.colorFromHex")
@@ -13,8 +15,7 @@ local Theme = require("theme")
 local WB = require("wrappingbackground")
 
 local Media = require("media")
-
-local Presenter = {}
+local MediaManager = require("mediamanager")
 
 local presenterFont = love.graphics.newFont(MAIN_FONT, 24)
 local bubbleFont = love.graphics.newFont(MAIN_FONT, 24)
@@ -30,7 +31,7 @@ local recvColor = colorFromHex("dc267f")
 
 local music = love.sound.newSoundData("assets/super_treadmill.ogg")
 local musicSrc = love.audio.newSource(music)
-musicSrc:setVolume(1)
+musicSrc:setVolume(0)
 musicSrc:setPitch(1)
 
 local musicBPM = 153
@@ -38,7 +39,7 @@ local musicOffset = 0.042
 local lastBeat = musicOffset
 local currentTick = 0
 local tickLength = ((60 / musicBPM) / 2)
-local musicStart = 0
+local musicStart = 60
 
 local function inBeatRange(beatS, beatD)
     return currentTick >= 2 * beatS and currentTick < 2 * beatD
@@ -139,11 +140,6 @@ function Presenter:initialize()
     self.bg:newExtraCanvas("cold")
     self.bg:newExtraCanvas("hot", true)
 
-    -- Image prefetcher
-    self.fetcherThread = love.thread.newThread("workers/imagePreLoader.lua")
-    self.fetchedMedia = {}
-    self.fetcherThread:start()
-
     for _, p in ipairs(self.theme.participantList) do
         local ps = {
             image = true,
@@ -153,13 +149,6 @@ function Presenter:initialize()
         }
         self.participantStates[p.name] = ps
         table.insert(self.creditsList, p.name)
-    end
-
-    for i, s in ipairs(self.presentation.submissions) do
-        self.fetchedMedia[i] = {
-            status = "unloaded",
-            media = nil,
-        }
     end
 
     table.sort(self.creditsList, function(a, b)
@@ -1317,21 +1306,21 @@ function Presenter:updateCurrentHighlight()
 end
 
 function Presenter:updateImageViewer()
-    if self.fetchedMedia[self.inverseSlideshowOrdering[self.currentSub]].status ~= "loaded" then
+    print(self.currentSub)
+    if MediaManager:getMediaStatus(self.currentSub) ~= "ready" then
         self.imageViewer:clearMedia()
         return
     end
 
     print(self.presentation.submissions[self.currentSub].recipient)
-    print(self.fetchedMedia[self.inverseSlideshowOrdering[self.currentSub]].status)
+    print(MediaManager:getMediaStatus(self.currentSub))
 
-    self.imageViewer:setMedia(self
-        .fetchedMedia[self.inverseSlideshowOrdering[self.currentSub]]
-        .media[self.currentItem])
+    local m = MediaManager:getMediaThreaded(self.currentSub)
+
+    self.imageViewer:setMedia(m[self.currentItem])
     if self.mode == "side" then
         self:moveMediaToSide()
     elseif self.mode == "image" then
-        -- self.imageViewer:zoomToFit()
         self:moveMediaToCenter()
     end
     if not self.participantStates[self.presentation.submissions[self.currentSub].recipient].image then
@@ -1401,15 +1390,8 @@ function Presenter:prefetch()
 
     do
         local sub = self.presentation.submissions[self.slideshowOrdering[i]]
-        if self.fetchedMedia[i].status == "unloaded" then
-            love.thread.getChannel('imageReq'):push {
-                type = "fetch",
-                subIndex = i,
-                items = sub.items,
-            }
-            self.fetchedMedia[i].status = "fetching"
-        else
-            self.fetchedMedia[i].status = "reloaded"
+        if MediaManager:getMediaStatus(i) == "notLoaded" then
+            MediaManager:requestMediaThreaded(i, sub.items)
         end
     end
 
@@ -1419,50 +1401,17 @@ function Presenter:prefetch()
         local j = (i + r * sgn - 1) % self.presentation:numberOfSubmissions() + 1
         if j < 1 then j = j + self.presentation:numberOfSubmissions() end
         local sub = self.presentation.submissions[self.slideshowOrdering[j]]
-        if self.fetchedMedia[j].status == "unloaded" then
-            love.thread.getChannel('imageReq'):push {
-                type = "fetch",
-                subIndex = self.slideshowOrdering[j],
-                items = sub.items,
-            }
-            self.fetchedMedia[j].status = "fetching"
-        else
-            self.fetchedMedia[j].status = "reloaded"
+
+        if MediaManager:getMediaStatus(j) == "notLoaded" then
+            MediaManager:requestMediaThreaded(j, sub.items)
         end
+
         if sgn > 0 then
             sgn = -sgn
         else
             sgn = -sgn
             r = r + 1
         end
-    end
-
-    for s, fm in ipairs(self.fetchedMedia) do
-        if fm.status == "loaded" then
-            fm.status = "unloaded"
-            fm.media = nil
-        elseif fm.status == "reloaded" then
-            fm.status = "loaded"
-        end
-    end
-end
-
-function Presenter:handleMediaResp(resp)
-    local st = self.fetchedMedia[self.inverseSlideshowOrdering[resp.subIndex]]
-    print("loaded", self.presentation.submissions[resp.subIndex].recipient)
-    st.status = "loaded"
-    st.media = resp.media
-    for _, m in ipairs(st.media) do
-        setmetatable(m, Media)
-        Media.__index = Media
-    end
-
-    if resp.subIndex == self.currentSub then
-        self:updateImageViewer()
-        if self.mode == "image" then
-            self:moveMediaToCenter()
-        end
-        self:rebuildLayout()
     end
 end
 
@@ -1859,10 +1808,8 @@ function Presenter:update(dt)
     if (dt > (1 / 50)) then
         print(dt * 60)
     end
-    local top = love.thread.getChannel('imageResp'):pop()
-    if top then
-        self:handleMediaResp(top)
-    end
+
+    MediaManager:handleResp()
 
     if self.godmode and self.currentEvent <= #self.events then
         while musicSrc:tell() > lastBeat + tickLength do
@@ -2068,10 +2015,7 @@ function Presenter:processTick()
 end
 
 function Presenter:quit()
-    love.thread.getChannel("imageReq"):supply({
-        type = "done",
-    })
-    self.fetcherThread:wait()
+    MediaManager:quit()
 end
 
 function Presenter:draw()

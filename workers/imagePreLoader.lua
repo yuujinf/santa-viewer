@@ -16,7 +16,7 @@ while not done do
         end
 
         love.thread.getChannel('imageResp'):push {
-            subIndex = v.subIndex,
+            subIdx = v.subIdx,
             media = media,
         }
     elseif v.type == "done" then
