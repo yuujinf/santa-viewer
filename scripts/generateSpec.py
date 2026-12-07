@@ -8,12 +8,22 @@ import os
 from stat import *
 import json
 
+SANTA_YEARS = ["2022", "2023", "2024", "S 2025", "2025", "S 2026"]
+SOCIALS = [
+    "Twitter/X",
+    "Bluesky",
+    "Pixiv",
+    "DeviantART",
+    "Eka's Portal",
+    "Other Social Media Platforms"
+]
+
 if __name__ == "__main__":
     project = sys.argv[1]
     spec = {
         'participants': {},
         'bgMode': 'wrap',
-        'radius': 40}
+    }
     if project is None:
         raise Exception("Must provide project directory/name file")
     stat = os.stat(project)
@@ -31,27 +41,23 @@ if __name__ == "__main__":
                 },
             }
         print(json.dumps(spec, sort_keys=True, indent=4))
+
     elif S_ISREG(stat.st_mode):
         with open(project) as file:
             reader = csv.DictReader(file)
             for i, row in enumerate(reader):
                 entry = {
-                    "fancyName": row["Fancy Name"],
-                    "color": row["Color"].lower(),
-                    "previousSantas": [],
-                    "socials": {
-                        'Twitter': row["Twitter"],
-                        'Bluesky': row["Bluesky"],
-                        'DeviantArt': row["Deviantart"],
-                        'Aryion': row["Eka's Portal"],
-                    }
+                    "fancyName": row["Name"],
+                    "previousSantas": {},
+                    "socials": {}
                 }
-                if row["2022"] == "TRUE":
-                    entry["previousSantas"].append("2022")
-                if row["2023"] == "TRUE":
-                    entry["previousSantas"].append("2023")
-                if row["2024"] == "TRUE":
-                    entry["previousSantas"].append("2024")
+                for santa_year in SANTA_YEARS:
+                    if row[santa_year] != "":
+                        entry["previousSantas"][santa_year] = row[santa_year].split(", ")
+
+                for social in SOCIALS:
+                    if row[social] != "":
+                        entry["socials"][social] = row[social]
                 spec["participants"][row["Simple Name"]] = entry
             print(json.dumps(spec, sort_keys=True, indent=4))
 
