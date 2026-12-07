@@ -1,7 +1,7 @@
+local ImageViewer = {}
+
 local Media = require("media")
 local Layout = require("lib.layout")
-
-local ImageViewer = {}
 
 local FIT_MARGIN = 20
 
@@ -40,7 +40,6 @@ end
 
 function ImageViewer:setMedia(m)
     self.media = m
-    print(self.media.newMediaState)
     self.mediaState = self.media:newMediaState()
     local w, h = self:getMediaDimensions()
     if w < 1920 and h < 1080 then

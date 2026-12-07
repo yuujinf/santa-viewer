@@ -31,15 +31,15 @@ local recvColor = colorFromHex("dc267f")
 
 local music = love.sound.newSoundData("assets/super_treadmill.ogg")
 local musicSrc = love.audio.newSource(music)
-musicSrc:setVolume(0)
-musicSrc:setPitch(1)
+musicSrc:setVolume(0.2)
+musicSrc:setPitch(4)
 
 local musicBPM = 153
 local musicOffset = 0.042
 local lastBeat = musicOffset
 local currentTick = 0
 local tickLength = ((60 / musicBPM) / 2)
-local musicStart = 60
+local musicStart = 76
 
 local function inBeatRange(beatS, beatD)
     return currentTick >= 2 * beatS and currentTick < 2 * beatD
@@ -1306,16 +1306,13 @@ function Presenter:updateCurrentHighlight()
 end
 
 function Presenter:updateImageViewer()
-    print(self.currentSub)
-    if MediaManager:getMediaStatus(self.currentSub) ~= "ready" then
+    local invSubOrderIdx = self.inverseSlideshowOrdering[self.currentSub]
+    if MediaManager:getMediaStatus(invSubOrderIdx) ~= "ready" then
         self.imageViewer:clearMedia()
         return
     end
 
-    print(self.presentation.submissions[self.currentSub].recipient)
-    print(MediaManager:getMediaStatus(self.currentSub))
-
-    local m = MediaManager:getMediaThreaded(self.currentSub)
+    local m = MediaManager:getMediaThreaded(invSubOrderIdx)
 
     self.imageViewer:setMedia(m[self.currentItem])
     if self.mode == "side" then
@@ -1323,7 +1320,7 @@ function Presenter:updateImageViewer()
     elseif self.mode == "image" then
         self:moveMediaToCenter()
     end
-    if not self.participantStates[self.presentation.submissions[self.currentSub].recipient].image then
+    if not self.participantStates[self.presentation.submissions[invSubOrderIdx].recipient].image then
         self.imageViewer:hideMedia()
     else
         self.imageViewer:unhideMedia()
