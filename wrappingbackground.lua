@@ -136,14 +136,24 @@ function WrappingBackground:keypressed(key, scancode, isrepeat)
 end
 
 function WrappingBackground:wheelmoved(dx, dy)
+    return
     -- TODO: copy the math from imageviewer over here
-    if dy < 0 then
-        self.scaleLevel = self.scaleLevel - 1
-    elseif dy > 0 then
-        self.scaleLevel = self.scaleLevel + 1
-    end
-    self.scaleFactor = 2 ^ self.scaleLevel
-    self.shader:send("zoom", self.scaleFactor)
+    -- local oldLevel, oldFactor = self.scaleLevel, self.scaleFactor
+    -- if dy < 0 then
+    --     self.scaleLevel = self.scaleLevel - 1
+    -- elseif dy > 0 then
+    --     self.scaleLevel = self.scaleLevel + 1
+    -- end
+    -- self.scaleFactor = 2 ^ self.scaleLevel
+
+    -- local delta = self.scaleFactor / oldFactor
+
+    -- local mx, my = self:screenToCanvasCoords(love.mouse.getPosition())
+    -- local ddx, ddy = self.offsetX - mx, self.offsetY - my
+    -- self.offsetX = self.offsetX + ddx * (delta - 1)
+    -- self.offsetY = self.offsetY + ddy * (delta - 1)
+
+    -- self.shader:send("zoom", self.scaleFactor)
 end
 
 function WrappingBackground:update(dt)
