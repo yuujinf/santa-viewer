@@ -42,10 +42,12 @@ end
 function ImageViewer:setMediaList(mediaList)
     self.mediaList = mediaList
     self.mediaStates = {}
+
     for i, media in ipairs(self.mediaList) do
         table.insert(self.mediaStates, media:newMediaState())
         self.mediaStates[i]:deactivate()
     end
+
     print(self.mediaList)
     self.currentItem = 1
     self.status = "ready"
@@ -172,7 +174,10 @@ function ImageViewer:mousereleased(x, y, button, istouch, presses)
 end
 
 function ImageViewer:wheelmoved(dx, dy)
-    if self.status ~= "ready" then return end
+    if self.status ~= "ready" then
+        print("not ready")
+        return
+    end
 
     local oldLevel, oldFactor = self.scaleLevel, self.scaleFactor
     if self.zoomMode == "fit" then

@@ -337,7 +337,7 @@ function Presenter:drawCycle(index)
     love.graphics.setCanvas(cc)
 end
 
-function Presenter:highlightPerson(p, center)
+function Presenter:highlightPerson(p, side)
     p = self.theme.spec.participants[p]
     local sw, sh = love.graphics.getDimensions()
     self.bg.scaleFactor = 1
@@ -346,7 +346,7 @@ function Presenter:highlightPerson(p, center)
 
     local cx, cy = p.xPos, p.yPos
 
-    if not center then
+    if side then
         self:moveBoardTo(
             -cx - cw / 2 + (self.imageSideLeftCX - sw / 2),
             -cy - ch / 2 + (self.imageSideLeftCY - sh / 2)
@@ -447,23 +447,19 @@ function Presenter:next()
 end
 
 function Presenter:prev()
-    -- self.currentItem = self.currentItem - 1
-    -- if self.currentItem >= 1 then
-    --     return
-    -- end
+    if self.imageViewer.status ~= "ready" then return end
+
+    if self.imageViewer.currentItem > 1 then
+        self.imageViewer:setItem(self.imageViewer.currentItem - 1)
+        return
+    end
 
     local s = self.currentSub - 1
     if s < 1 then
-        s = self.presentation:numberOfSubmissions()
+        s = 1
     end
-    local rc = self.presentation.submissions[s].recipient
-    local ps = self.participantStates[rc]
-    -- if not ps.image or not ps.recipient or not ps.sender then
-    --     self.currentItem = self.currentItem + 1
-    --     return
-    -- end
+
     self:setSubmission(s)
-    -- self.currentItem = self.presentation:numberOfItems(self.currentSub)
 end
 
 function Presenter:setSubmission(i)
@@ -622,6 +618,8 @@ function Presenter:wheelmoved(dx, dy)
     if self.mode ~= "image" then
         self.bg:wheelmoved(dx, dy)
         return
+    elseif self.mode == "image" then
+        self.imageViewer:wheelmoved(dx, dy)
     end
     self.scroll = math.max(0, math.min(1, self.scroll + -0.05 * dy))
 end
