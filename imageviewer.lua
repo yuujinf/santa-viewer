@@ -2,6 +2,7 @@ local ImageViewer = {}
 
 local Media = require("media")
 local Layout = require("lib.layout")
+local AABB = require("lib.aabb")
 
 local FIT_MARGIN = 20
 
@@ -15,10 +16,10 @@ function ImageViewer:new(o)
 end
 
 function ImageViewer:initialize()
-    if self.filename then
-        self:setMedia(self.filename)
-    end
+    self.mediaList = nil
+    self.mediaStates = nil
 
+    self.status = "notLoaded"
     self.offsetX = 0
     self.offsetY = 0
 
@@ -30,93 +31,94 @@ function ImageViewer:initialize()
 
     self.scaleLevel = 0
     self.scaleFactor = 1
+
+    self.currentItem = nil
+
+    self.refRect = AABB:new(0, 0, love.graphics.getDimensions())
 
     self:hideMedia()
 end
 
-function ImageViewer:loadMedia(filename)
-    self:setMedia(Media:new { filename = filename })
-end
-
-function ImageViewer:setMedia(m)
-    self.media = m
-    self.mediaState = self.media:newMediaState()
-    local w, h = self:getMediaDimensions()
-    if w < 1920 and h < 1080 then
-        print(w, h)
+function ImageViewer:setMediaList(mediaList)
+    self.mediaList = mediaList
+    self.mediaStates = {}
+    for i, media in ipairs(self.mediaList) do
+        table.insert(self.mediaStates, media:newMediaState())
+        self.mediaStates[i]:deactivate()
     end
+    print(self.mediaList)
+    self.currentItem = 1
+    self.status = "ready"
 
-    self.offsetX = 0
-    self.offsetY = 0
-
-    self.dragging = false
-    self.mouseOriginX = 0
-    self.mouseOriginY = 0
-    self.curOffsetX = 0
-    self.curOffsetY = 0
-
-    self.scaleLevel = 0
-    self.scaleFactor = 1
-    self.zoomMode = "normal"
+    self:fitInRect()
 end
 
 function ImageViewer:hideMedia()
     self.hide = true
-    if self.media then
-        self.mediaState:deactivate()
-    end
 end
 
-function ImageViewer:unhideMedia()
+function ImageViewer:showMedia()
     self.hide = false
-    if self.media then
-        self.mediaState:activate()
+    self:setItem(1)
+end
+
+function ImageViewer:setItem(i)
+    self.currentItem = i
+    for j, media in ipairs(self.mediaStates) do
+        if i == j then
+            media:activate()
+        else
+            media:deactivate()
+        end
     end
+
+    self:fitInRect()
 end
 
 function ImageViewer:clearMedia()
-    self.media = nil
+    self.mediaList = nil
+    self.mediaStates = nil
+    self.status = "notLoaded"
 end
 
-function ImageViewer:getMediaDimensions()
-    if not self.media then
+function ImageViewer:getCurrentMediaDimensions()
+    if not self.mediaList then
         return
     end
 
-    return self.mediaState:getDimensions()
+    return self.mediaStates[self.currentItem]:getDimensions()
 end
 
-function ImageViewer:getMediaWidth()
-    if not self.media then
+function ImageViewer:getCurrentMediaWidth()
+    if not self.mediaList then
         return
     end
 
-    return self.mediaState:getWidth()
+    return self.mediaStates[self.currentItem]:getWidth()
 end
 
-function ImageViewer:getMediaHeight()
-    if not self.media then
+function ImageViewer:getCurrentMediaHeight()
+    if not self.mediaList then
         return
     end
 
-    return self.mediaState:getHeight()
+    return self.mediaStates[self.currentItem]:getHeight()
 end
 
 function ImageViewer:draw()
-    if not self.media then
-        return
-    end
+    if self.status ~= "ready" then return end
+    local cms = self.mediaStates[self.currentItem]
 
     local sw, sh = love.graphics.getDimensions()
     local xx, yy = math.floor(sw / 2 + self.offsetX + self.curOffsetX),
         math.floor(sh / 2 + self.offsetY + self.curOffsetY)
-    xx, yy = xx + math.floor(-self:getMediaWidth() * self.scaleFactor / 2),
-        yy + math.floor(-self:getMediaHeight() * self.scaleFactor / 2)
+    xx, yy = xx + math.floor(-cms:getWidth() * self.scaleFactor / 2),
+        yy + math.floor(-cms:getHeight() * self.scaleFactor / 2)
     love.graphics.setColor(0, 0, 0)
     love.graphics.rectangle("fill",
         xx - 10, yy - 10,
-        self:getMediaWidth() * self.scaleFactor + 20,
-        self:getMediaHeight() * self.scaleFactor + 20)
+        cms:getWidth() * self.scaleFactor + 20,
+        cms:getHeight() * self.scaleFactor + 20)
 
     love.graphics.push()
     love.graphics.translate(
@@ -124,32 +126,30 @@ function ImageViewer:draw()
         math.floor(sh / 2 + self.offsetY + self.curOffsetY)
     )
     love.graphics.scale(self.scaleFactor)
-    love.graphics.translate(math.floor(-self:getMediaWidth() / 2), math.floor(-self:getMediaHeight() / 2))
+    love.graphics.translate(math.floor(-cms:getWidth() / 2), math.floor(-cms:getHeight() / 2))
 
     -- Draw background rectangle
     if self.hide then
         love.graphics.setColor(1, 0, 0)
-        love.graphics.rectangle("fill", 0, 0, self:getMediaDimensions())
+        love.graphics.rectangle("fill", 0, 0, cms:getDimensions())
     else
         love.graphics.setColor(1, 1, 1)
-        self.mediaState:draw()
+        cms:draw()
     end
     love.graphics.pop()
 end
 
 function ImageViewer:mousemoved(x, y, dx, dy, istouch)
-    if not self.media then
-        return
-    end
+    if self.status ~= "ready" then return end
+
     if self.dragging and love.mouse.isDown(1) then
         self.curOffsetX, self.curOffsetY = x - self.mouseOriginX, y - self.mouseOriginY
     end
 end
 
 function ImageViewer:mousepressed(x, y, button, istouch, presses)
-    if not self.media then
-        return
-    end
+    if self.status ~= "ready" then return end
+
     if button == 1 then
         self.dragging = true
         self.mouseOriginX = x
@@ -160,9 +160,8 @@ function ImageViewer:mousepressed(x, y, button, istouch, presses)
 end
 
 function ImageViewer:mousereleased(x, y, button, istouch, presses)
-    if not self.media then
-        return
-    end
+    if self.status ~= "ready" then return end
+
     if button == 1 then
         self.dragging = false
         self.offsetX = self.offsetX + self.curOffsetX
@@ -173,9 +172,7 @@ function ImageViewer:mousereleased(x, y, button, istouch, presses)
 end
 
 function ImageViewer:wheelmoved(dx, dy)
-    if not self.media then
-        return
-    end
+    if self.status ~= "ready" then return end
 
     local oldLevel, oldFactor = self.scaleLevel, self.scaleFactor
     if self.zoomMode == "fit" then
@@ -229,13 +226,16 @@ function ImageViewer:wheelmoved(dx, dy)
 end
 
 function ImageViewer:update(dt)
-    if self.media then
-        self.mediaState:update(dt)
-    end
+    if self.status ~= "ready" then return end
+    local cms = self.mediaStates[self.currentItem]
+
+    cms:update(dt)
 end
 
 function ImageViewer:zoomToFit()
-    if not self.media then return end
+    if self.status ~= "ready" then return end
+    local cms = self.mediaStates[self.currentItem]
+
     self.offsetX = 0
     self.offsetY = 0
 
@@ -247,20 +247,24 @@ function ImageViewer:zoomToFit()
 
     local sw, sh = love.graphics.getDimensions()
     self.scaleFactor =
-        math.min((sw - FIT_MARGIN * 2) / self:getMediaWidth(), (sh - FIT_MARGIN * 2) / self:getMediaHeight())
+        math.min((sw - FIT_MARGIN * 2) / cms:getWidth(), (sh - FIT_MARGIN * 2) / cms:getHeight())
 
     self.zoomMode = "fit"
 end
 
-function ImageViewer:moveToSide(rect)
-    if not self.media then return end
+function ImageViewer:fitInRect(rect)
+    if self.status ~= "ready" then return end
+    local cms = self.mediaStates[self.currentItem]
+
+    if rect ~= nil then self.refRect = rect end
+
     local sw, sh = love.graphics.getDimensions()
-    local cx = math.floor(rect.x + rect.w / 2)
-    local cy = math.floor(rect.y + rect.h / 2)
-    self.offsetX = rect.x - math.floor((sw - rect.w) / 2)
-    self.offsetY = rect.y - math.floor((sh - rect.h) / 2)
+    local cx = math.floor(self.refRect.x + self.refRect.w / 2)
+    local cy = math.floor(self.refRect.y + self.refRect.h / 2)
+    self.offsetX = self.refRect.x - math.floor((sw - self.refRect.w) / 2)
+    self.offsetY = self.refRect.y - math.floor((sh - self.refRect.h) / 2)
     self.scaleFactor =
-        math.min(rect.w / self:getMediaWidth(), rect.h / self:getMediaHeight())
+        math.min(self.refRect.w / cms:getWidth(), self.refRect.h / cms:getHeight())
 end
 
 return ImageViewer
