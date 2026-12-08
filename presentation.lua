@@ -20,12 +20,27 @@ function Presentation:loadPresentation(pn)
 
     self.submissions = {}
     self.participants = {}
+    self.avatars = {}
+
+
     -- Maps senders to their corresponding submission
+    -- TODO: self.sendMap[sender] returns the submission indices of ALL submissions that sender has made.
+    -- self.recvMap[recp] returns the submission indices of ALL submissions that particular recipient has gotten.
+    -- Check API for all places where 'findSUbIndexBySender' and 'findSubIndexByRecipient' are used.
     self.sendMap = {}
     self.recvMap = {}
 
     local directories = love.filesystem.getDirectoryItems(path)
     table.sort(directories)
+
+    -- find and remove avatars directory
+    for i = #directories, 1, -1 do
+        if directories[i] == "avatars" then
+            table.remove(directories, i)
+        end
+    end
+
+    -- handle loading avatars separately here
     local imcount = 1
     for i, f in ipairs(directories) do
         local sub = {}
